@@ -1,0 +1,139 @@
+import { Item, Kind, State, priorities, unresolved } from "./contract";
+import { make, span, verify } from "./verify";
+export const initial: State = { items: [], sources: {}, generation: 0 };
+export function safe(i: Item, s: State) {
+  const source = i.evidence[0]?.sourceId;
+  return (
+    !i.flags.length &&
+    source &&
+    i.evidence.every((e) => e.sourceId === source) &&
+    s.sources[source] &&
+    !verify(i, s.sources[source], i.evidence).length
+  );
+}
+export type Change = {
+  target: string;
+  revision: number;
+  kind: Kind;
+  reply: string;
+  statement: string;
+  id: string;
+};
+export function applyDecision(s: State, c: Change) {
+  const old = s.items.find((i) => i.id === c.target);
+  if (
+    !old ||
+    old.revision !== c.revision ||
+    !["approved", "pending"].includes(old.status) ||
+    unresolved(c.kind) ||
+    !c.statement.trim() ||
+    !c.reply.trim() ||
+    s.sources[c.id]
+  )
+    return s;
+  const next = make(
+    {
+      kind: c.kind,
+      topic: old.topic,
+      statement: c.statement.trim(),
+      priority: old.priority,
+      question: null,
+      quotes: [c.reply],
+    },
+    c.reply,
+    [span(c.reply, 0, c.reply.length, c.id)],
+    c.id,
+  );
+  if (next.flags.length) return s;
+  next.previous = old.id;
+  next.status = "approved";
+  return {
+    ...s,
+    sources: { ...s.sources, [c.id]: c.reply },
+    items: [
+      ...s.items.map((i): Item =>
+        i === old ? { ...i, status: "superseded" } : i,
+      ),
+      next,
+    ],
+  };
+}
+export type Action =
+  | { type: "reset" }
+  | { type: "load"; generation: number; text: string; items: Item[] }
+  | { type: "save"; item: Item }
+  | { type: "apply"; change: Change }
+  | { type: "approve" | "reject"; id: string; revision: number };
+export function reduceReview(s: State, a: Action): State {
+  if (a.type === "reset") return { ...initial, generation: s.generation + 1 };
+  if (a.type === "load")
+    return a.generation === s.generation && !s.sources.original
+      ? { ...s, sources: { original: a.text }, items: a.items }
+      : s;
+  if (a.type === "apply") return applyDecision(s, a.change);
+  if (a.type === "save") {
+    const old = s.items.find((i) => i.id === a.item.id);
+    const item: Item = {
+      ...a.item,
+      status: "pending",
+      revision: (old?.revision ?? -1) + 1,
+    };
+    return {
+      ...s,
+      items: old
+        ? s.items.map((i) => (i === old ? item : i))
+        : [item, ...s.items],
+    };
+  }
+  return {
+    ...s,
+    items: s.items.map((i) =>
+      i.id !== a.id ||
+      i.revision !== a.revision ||
+      i.status !== "pending" ||
+      (a.type === "approve" && !safe(i, s))
+        ? i
+        : {
+            ...i,
+            status: a.type === "approve" ? "approved" : "rejected",
+            revision: i.revision + 1,
+          },
+    ),
+  };
+}
+export function deriveBrief(s: State) {
+  const pending = s.items.filter((i) => i.status === "pending");
+  const questions = pending
+    .filter((i) => i.question || i.flags.length)
+    .sort(
+      (a, b) =>
+        priorities.indexOf(a.priority) - priorities.indexOf(b.priority) ||
+        (a.evidence[0]?.start ?? Infinity) - (b.evidence[0]?.start ?? Infinity),
+    )
+    .map((i) => i.question || "Could you clarify “" + i.statement + "”?");
+  const lines = (kind: Kind) =>
+    s.items
+      .filter((i) => i.kind === kind && i.status === "approved" && safe(i, s))
+      .map((i) => i.statement);
+  const tasks = lines("work");
+  const sections = [
+    ["Agreed work", tasks],
+    ["Client to provide", lines("dependency")],
+    ["Exclusions", lines("exclusion")],
+    ["Constraints", lines("constraint")],
+    ["Open questions", questions],
+  ] as const;
+  const list = (rows: string[]) => rows.map((x) => "• " + x).join("\n");
+  const brief = sections
+    .filter(([, rows]) => rows.length)
+    .map(([title, rows]) => title + "\n" + list(rows))
+    .join("\n\n");
+  return {
+    pending,
+    questions,
+    tasks,
+    brief,
+    questionText: list(questions),
+    taskText: tasks.map((x) => "☐ " + x).join("\n"),
+  };
+}

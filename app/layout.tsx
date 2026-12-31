@@ -1,0 +1,16 @@
+import "@fontsource-variable/dm-sans";
+import "@fontsource-variable/source-serif-4";
+import "@fontsource-variable/source-serif-4/wght-italic.css";
+import "./globals.css";
+export const metadata = {
+  title: "BriefReady — Client brief workspace",
+  description:
+    "Review a client message, verify scope and copy your project brief.",
+};
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  );
+}
