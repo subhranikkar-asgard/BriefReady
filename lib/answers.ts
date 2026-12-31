@@ -60,14 +60,22 @@ type Answer = "Yes" | "No" | "Later";
 // Suggest a constraint only when the question names one milestone and the
 // answer is a single date. Keep the client's date format and never infer a year.
 export function dateDecision(item: Item, raw: string) {
-  if (!item.question || item.priority !== "timing") return;
+  if (
+    !item.question ||
+    (item.priority !== "timing" && item.requirement !== "Launch or delivery")
+  )
+    return;
   const milestones = item.question.match(
     /\b(?:launch|review|delivery|handoff|release|deadline)\b/gi,
   );
   const year = item.question.match(
     /^Which year applies to the (launch|delivery|handoff|release|deadline) date (.+)\?$/i,
   );
-  if (year && /^\d{4}$/.test(raw.trim()))
+  if (
+    year &&
+    /^\d{4}$/.test(raw.trim()) &&
+    calendarDate(year[2] + " " + raw.trim())
+  )
     return (
       year[1][0].toUpperCase() +
       year[1].slice(1) +
@@ -77,27 +85,28 @@ export function dateDecision(item: Item, raw: string) {
       raw.trim() +
       "."
     );
-  if (milestones?.length !== 1) return;
-  const date = raw.trim().replace(/\.$/, "");
-  const month =
-    "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
-  const day = "(?:0?[1-9]|[12][0-9]|3[01])";
+  const generic = /launch or delivery date/i.test(item.question);
   if (
-    !new RegExp(
-      "^(?:" +
-        day +
-        " " +
-        month +
-        "|" +
-        month +
-        " " +
-        day +
-        ")(?:,? [0-9]{4})?$",
-      "i",
-    ).test(date)
+    !generic &&
+    milestones?.length !== 1 &&
+    !(item.requirement === "Launch or delivery" && !milestones)
   )
     return;
-  const milestone = milestones[0].toLowerCase();
+  const date = raw
+    .trim()
+    .replace(/\.$/, "")
+    .replace(
+      /^(?:launch|delivery|deadline|release|handoff)(?: date)? (?:is |on |by )?/i,
+      "",
+    );
+  if (!calendarDate(date, item.kind !== "conflict")) return;
+  const explicit = raw
+    .trim()
+    .match(/^(launch|delivery|deadline|handoff|release)\b/i)?.[1]
+    .toLowerCase();
+  const milestone =
+    explicit ??
+    (generic ? "launch" : (milestones?.[0].toLowerCase() ?? "delivery"));
   return milestone[0].toUpperCase() + milestone.slice(1) + " on " + date + ".";
 }
 export type Option = {
@@ -192,6 +201,13 @@ export function shortDecisionError(
   kind: Kind,
   statement: string,
 ) {
+  if (
+    item?.requirement === "Additional requirements" &&
+    shortAnswer(reply) === "No" &&
+    kind === "constraint" &&
+    /^no additional requirements\b/i.test(statement)
+  )
+    return;
   const choice = suggestion(scopeOptions(item), reply);
   if (!choice)
     return "This answer needs more detail. Ask the client to clarify.";
@@ -218,4 +234,150 @@ export function shortDecisionError(
     !/\b(defer\w*|postpone\w*|future|next phase)\b/i.test(statement)
   )
     return "Describe what moves to a future phase.";
+}
+
+export function calendarDate(value: string, requireYear = true) {
+  const iso = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const named = value.match(
+    /^(?:(\d{1,2}) ([a-z]+)|([a-z]+) (\d{1,2}))(?:,? (\d{4}))?$/i,
+  );
+  if (!iso && !named) return false;
+  const year = iso?.[1] ?? named?.[5];
+  if (!year && requireYear) return false;
+  const months =
+    "january february march april may june july august september october november december".split(
+      " ",
+    );
+  const name = (named?.[2] || named?.[3] || "").toLowerCase();
+  const month = iso
+    ? Number(iso[2]) - 1
+    : months.findIndex(
+        (m) =>
+          m === name ||
+          m.slice(0, 3) === name ||
+          (m === "september" && name === "sept"),
+      );
+  const day = Number(iso?.[3] || named?.[1] || named?.[4]);
+  const date = new Date(Date.UTC(Number(year ?? 2000), month, day));
+  return (
+    month >= 0 &&
+    month < 12 &&
+    date.getUTCMonth() === month &&
+    date.getUTCDate() === day
+  );
+}
+
+export function moneyRange(value: string) {
+  const amount = "(?:\\d{1,3}(?:,\\d{2})*,\\d{3}|\\d+)(?:\\.\\d{1,2})?[kKmM]?";
+  const currency = "(?:[₹$£€]|INR|USD|GBP|EUR|Rs\\.?)";
+  return (
+    new RegExp(
+      "^" +
+        currency +
+        "\\s*" +
+        amount +
+        "(?:\\s*(?:[-–—]|to)\\s*" +
+        currency +
+        "?\\s*" +
+        amount +
+        ")?$",
+      "i",
+    ).test(value) ||
+    new RegExp(
+      "^" +
+        amount +
+        "(?:\\s*(?:[-–—]|to)\\s*" +
+        amount +
+        ")?\\s*(?:INR|USD|GBP|EUR|rupees|dollars)$",
+      "i",
+    ).test(value)
+  );
+}
+
+type ReplySuggestion = {
+  kind: Kind;
+  statement: string;
+  issue?: string;
+  features?: string[];
+};
+
+export function replySuggestion(
+  item: Item,
+  raw: string,
+): ReplySuggestion | undefined {
+  const reply = raw.trim().replace(/[.!]+$/, "");
+  const question = item.question ?? "";
+  if (!reply) return;
+  const clarify = (issue: string): ReplySuggestion => ({
+    kind: "unclear",
+    statement: "",
+    issue,
+  });
+  if (
+    /\b(?:not (?:yet )?decided|undecided|tbd|not sure|to be decided|don't know)\b/i.test(
+      reply,
+    )
+  )
+    return clarify("Ask for a specific answer when the client has decided.");
+  if (
+    item.requirement === "Budget" ||
+    (!item.requirement && /^(?:what|how much).*\bbudget\b/i.test(question))
+  ) {
+    const amount = reply.replace(
+      /^(?:(?:my|our|the|project) )*budget(?: is| of|:)?\s*/i,
+      "",
+    );
+    if (!moneyRange(amount))
+      return clarify("Ask for a budget or range including the currency.");
+    return {
+      kind: "constraint",
+      statement: "Project budget is " + amount + ".",
+    };
+  }
+  if (
+    item.requirement === "Launch or delivery" &&
+    question &&
+    !dateDecision(item, raw)
+  )
+    return clarify("Ask for a valid calendar date including the year.");
+  if (
+    /\bwho\b.*\bmenu prices\b/i.test(question) &&
+    /^(?:i|we) will$/i.test(reply)
+  )
+    return {
+      kind: "dependency",
+      statement: "The client will provide the menu prices.",
+    };
+  if (
+    /\b(?:style|design|visual) (?:reference|preference)/i.test(question) &&
+    !bareReply(reply)
+  )
+    return {
+      kind: "constraint",
+      statement: "Design preference — " + reply + ".",
+    };
+  if (item.requirement !== "Additional requirements") return;
+  const short = shortAnswer(reply);
+  if (short === "No")
+    return {
+      kind: "constraint",
+      statement: "No additional requirements identified at this stage.",
+    };
+  if (short === "Yes")
+    return clarify("Ask the client to specify the additional requirements.");
+  if (/^(?:add|include|implement|build) /i.test(reply)) {
+    const features = reply
+      .replace(/^(?:add|include|implement|build) /i, "")
+      .split(/\s*(?:,|;)\s*|\s+and\s+/i)
+      .map((part) =>
+        part.replace(/^(?:and )?(?:add|include|implement|build) /i, "").trim(),
+      )
+      .filter(Boolean);
+    if (features.length)
+      return {
+        kind: "work",
+        statement: reply + ".",
+        features: features.map((feature) => "Add " + feature + "."),
+      };
+  }
 }

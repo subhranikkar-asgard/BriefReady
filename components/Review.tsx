@@ -36,6 +36,7 @@ import {
 } from "../lib/review";
 import {
   bareReply,
+  replySuggestion,
   scopeOptions,
   suggestion,
   dateDecision,
@@ -227,18 +228,13 @@ function Reply({
   const revisiting = !!original.question && original !== item;
   const answer = suggestion(options, reply);
   const date = dateDecision(original, reply);
+  const context = replySuggestion(original, reply);
   const approver = asksForApprover(original);
   const kind =
     answer?.kind ??
     customKind ??
-    (approver
-      ? "dependency"
-      : date ||
-          original.requirement === "Budget" ||
-          (original.requirement === "Launch or delivery" &&
-            /^\d{4}$/.test(reply.trim()))
-        ? "constraint"
-        : "unclear");
+    context?.kind ??
+    (approver ? "dependency" : date ? "constraint" : "unclear");
   const subject = item.evidence
     .map((e) => tentativeSubject(e.quote))
     .find(Boolean);
@@ -250,6 +246,7 @@ function Reply({
     /\bonly\b/i.test(fullReply);
   const suggested =
     answer?.statement ??
+    (context?.kind === kind ? context.statement : undefined) ??
     (kind === "dependency" ? approvalDecision(original, reply) : undefined) ??
     (kind === "constraint" ? date : undefined) ??
     (bareReply(fullReply)
@@ -286,17 +283,19 @@ function Reply({
       heading.current?.closest("dialog")?.scrollTo(0, 0);
     });
   }
-  const issue = !fullReply
-    ? ""
-    : bareReply(reply) && !answer
-      ? "A short reply can’t settle this question. Ask for a specific answer."
-      : kind === "unclear"
-        ? ""
-        : bareReply(statement)
-          ? "Write a decision that describes the outcome."
-          : next === state
-            ? "Check the decision against the reply. Vague or conflicting answers stay open."
-            : "";
+  const issue =
+    context?.issue ??
+    (!fullReply
+      ? ""
+      : bareReply(reply) && !answer && !context
+        ? "A short reply can’t settle this question. Ask for a specific answer."
+        : kind === "unclear"
+          ? ""
+          : bareReply(statement)
+            ? "Write a decision that describes the outcome."
+            : next === state
+              ? "Check the decision against the reply. Vague or conflicting answers stay open."
+              : "");
   return (
     <Modal title={preview ? "Confirm change" : "Client reply"} close={close}>
       <div className="reply-form">
@@ -329,7 +328,9 @@ function Reply({
                 : labels[kind]}
             </h4>
             <p className="decision-result">
-              {contextualLine(original, reply, statement.trim())}
+              {context?.features
+                ? "Pending review — " + context.features.join(" ")
+                : contextualLine(original, reply, statement.trim())}
             </p>
             <div className="checklist-preview">
               <h4>Freelancer checklist</h4>
@@ -405,30 +406,38 @@ function Reply({
                 onChange={(e) => updateReply(e.target.value)}
               />
             </label>
-            {!answer && (!options.length || fullReply) && (
-              <label>
-                What changes?
-                <select
-                  value={kind}
-                  onChange={(e) => {
-                    choose(e.target.value as Kind);
-                    edit(null);
-                  }}
-                >
-                  <option value="unclear">Still unclear</option>
-                  {labelsKeys()
-                    .filter((k) => !unresolved(k))
-                    .map((k) => (
-                      <option key={k} value={k}>
-                        {approver && k === "dependency"
-                          ? "Final approval"
-                          : labels[k]}
-                      </option>
-                    ))}
-                </select>
-              </label>
+            {!answer &&
+              !context?.features &&
+              (!options.length || fullReply) && (
+                <label>
+                  What changes?
+                  <select
+                    value={kind}
+                    onChange={(e) => {
+                      choose(e.target.value as Kind);
+                      edit(null);
+                    }}
+                  >
+                    <option value="unclear">Still unclear</option>
+                    {labelsKeys()
+                      .filter((k) => !unresolved(k))
+                      .map((k) => (
+                        <option key={k} value={k}>
+                          {approver && k === "dependency"
+                            ? "Final approval"
+                            : labels[k]}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
+            {context?.features && (
+              <p>
+                Review each suggestion after applying the reply.{" "}
+                {context.features.join(" ")}
+              </p>
             )}
-            {kind !== "unclear" && (
+            {kind !== "unclear" && !context?.features && (
               <label>
                 Decision for the brief
                 <textarea

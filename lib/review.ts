@@ -1,6 +1,11 @@
 import { Item, Kind, State, priorities, unresolved } from "./contract";
 import { make, span, verify } from "./verify";
-import { bareReply, asksForApprover, contextualLine } from "./answers";
+import {
+  bareReply,
+  replySuggestion,
+  asksForApprover,
+  contextualLine,
+} from "./answers";
 export const initial: State = { items: [], sources: {}, generation: 0 };
 export function timeline(s: State, item: Item) {
   const chain = [item];
@@ -65,6 +70,9 @@ export function applyDecision(s: State, c: Change) {
     s.sources[c.id]
   )
     return s;
+  const origin = timeline(s, old)[0];
+  const suggestion = replySuggestion(origin, c.reply);
+  if (suggestion?.issue) return s;
   const next = make(
     {
       kind: c.kind,
@@ -83,7 +91,19 @@ export function applyDecision(s: State, c: Change) {
   next.requirement = old.requirement;
   next.previous = old.id;
   next.impact = scopeChange(old, c.kind) ?? undefined;
-  next.status = "approved";
+  // A feature list requires individual review, even after the reply is applied.
+  const features = suggestion?.features;
+  const replacements: Item[] = features
+    ? features.map((statement, index) => ({
+        ...next,
+        id: index ? c.id + "-" + index : c.id,
+        kind: "work",
+        statement,
+        status: "pending",
+      }))
+    : [{ ...next, status: "approved" }];
+  if (replacements.some((item) => s.items.some((i) => i.id === item.id)))
+    return s;
   return {
     ...s,
     sources: { ...s.sources, [c.id]: c.reply },
@@ -91,7 +111,7 @@ export function applyDecision(s: State, c: Change) {
       ...s.items.map((i): Item =>
         i === old ? { ...i, status: "superseded" } : i,
       ),
-      next,
+      ...replacements,
     ],
   };
 }
