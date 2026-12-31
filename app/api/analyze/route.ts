@@ -52,6 +52,13 @@ export async function POST(req: Request) {
         delete jsonSchema.pattern;
         delete jsonSchema.minLength;
         delete jsonSchema.maxLength;
+        delete jsonSchema.minItems;
+        delete jsonSchema.maxItems;
+        delete jsonSchema.additionalProperties;
+        if (Array.isArray(jsonSchema.type) && jsonSchema.type.includes("null")) {
+          jsonSchema.type = "string";
+          jsonSchema.nullable = true;
+        }
       },
     });
     delete schema.$schema;
@@ -74,7 +81,7 @@ export async function POST(req: Request) {
           generationConfig: {
             maxOutputTokens: 5200,
             responseMimeType: "application/json",
-            responseJsonSchema: schema,
+            responseSchema: schema,
           },
         }),
       },
@@ -87,6 +94,10 @@ export async function POST(req: Request) {
       if (/api key|api_key/i.test(reason)) return fail(503, "configuration");
       if (/location|region|country/i.test(reason)) return fail(503, "region");
       if (/billing|free tier/i.test(reason)) return fail(503, "quota_configuration");
+      if (/states|complex/i.test(reason)) return fail(502, "schema_complexity");
+      if (/schema|payload/i.test(reason)) return fail(502, "schema_rejected");
+      if (/model/i.test(reason)) return fail(502, "model_rejected");
+      if (/permission|access|project|expired/i.test(reason)) return fail(503, "configuration");
       return fail(502, "provider_request");
     }
     if (res.status === 403 || res.status === 401)
