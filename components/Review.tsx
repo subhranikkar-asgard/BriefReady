@@ -19,6 +19,8 @@ import {
   labels,
   labelsKeys,
   priorities,
+  requirements,
+  dispositions,
   Span,
   unresolved,
   Candidate,
@@ -34,6 +36,7 @@ import {
 } from "../lib/review";
 import {
   bareReply,
+  replySuggestion,
   scopeOptions,
   suggestion,
   dateDecision,
@@ -41,7 +44,13 @@ import {
   asksForApprover,
   contextualLine,
 } from "../lib/answers";
-import { make, span, tentativeSubject, suggestedEvidence } from "../lib/verify";
+import {
+  checkRequirements,
+  make,
+  span,
+  tentativeSubject,
+  suggestedEvidence,
+} from "../lib/verify";
 import { Copy, Modal, HistoryButton, Progress } from "./Controls";
 type Props = { state: State; dispatch: Dispatch<Action> };
 function Editor({
@@ -219,10 +228,12 @@ function Reply({
   const revisiting = !!original.question && original !== item;
   const answer = suggestion(options, reply);
   const date = dateDecision(original, reply);
+  const context = replySuggestion(original, reply);
   const approver = asksForApprover(original);
   const kind =
     answer?.kind ??
     customKind ??
+    context?.kind ??
     (approver ? "dependency" : date ? "constraint" : "unclear");
   const subject = item.evidence
     .map((e) => tentativeSubject(e.quote))
@@ -235,6 +246,7 @@ function Reply({
     /\bonly\b/i.test(fullReply);
   const suggested =
     answer?.statement ??
+    (context?.kind === kind ? context.statement : undefined) ??
     (kind === "dependency" ? approvalDecision(original, reply) : undefined) ??
     (kind === "constraint" ? date : undefined) ??
     (bareReply(fullReply)
@@ -271,17 +283,19 @@ function Reply({
       heading.current?.closest("dialog")?.scrollTo(0, 0);
     });
   }
-  const issue = !fullReply
-    ? ""
-    : bareReply(reply) && !answer
-      ? "A short reply can’t settle this question. Ask for a specific answer."
-      : kind === "unclear"
-        ? ""
-        : bareReply(statement)
-          ? "Write a decision that describes the outcome."
-          : next === state
-            ? "Check the decision against the reply. Vague or conflicting answers stay open."
-            : "";
+  const issue =
+    context?.issue ??
+    (!fullReply
+      ? ""
+      : bareReply(reply) && !answer && !context
+        ? "A short reply can’t settle this question. Ask for a specific answer."
+        : kind === "unclear"
+          ? ""
+          : bareReply(statement)
+            ? "Write a decision that describes the outcome."
+            : next === state
+              ? "Check the decision against the reply. Vague or conflicting answers stay open."
+              : "");
   return (
     <Modal title={preview ? "Confirm change" : "Client reply"} close={close}>
       <div className="reply-form">
@@ -314,7 +328,9 @@ function Reply({
                 : labels[kind]}
             </h4>
             <p className="decision-result">
-              {contextualLine(original, reply, statement.trim())}
+              {context?.features
+                ? "Pending review — " + context.features.join(" ")
+                : contextualLine(original, reply, statement.trim())}
             </p>
             <div className="checklist-preview">
               <h4>Freelancer checklist</h4>
@@ -390,30 +406,38 @@ function Reply({
                 onChange={(e) => updateReply(e.target.value)}
               />
             </label>
-            {!answer && (!options.length || fullReply) && (
-              <label>
-                What changes?
-                <select
-                  value={kind}
-                  onChange={(e) => {
-                    choose(e.target.value as Kind);
-                    edit(null);
-                  }}
-                >
-                  <option value="unclear">Still unclear</option>
-                  {labelsKeys()
-                    .filter((k) => !unresolved(k))
-                    .map((k) => (
-                      <option key={k} value={k}>
-                        {approver && k === "dependency"
-                          ? "Final approval"
-                          : labels[k]}
-                      </option>
-                    ))}
-                </select>
-              </label>
+            {!answer &&
+              !context?.features &&
+              (!options.length || fullReply) && (
+                <label>
+                  What changes?
+                  <select
+                    value={kind}
+                    onChange={(e) => {
+                      choose(e.target.value as Kind);
+                      edit(null);
+                    }}
+                  >
+                    <option value="unclear">Still unclear</option>
+                    {labelsKeys()
+                      .filter((k) => !unresolved(k))
+                      .map((k) => (
+                        <option key={k} value={k}>
+                          {approver && k === "dependency"
+                            ? "Final approval"
+                            : labels[k]}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
+            {context?.features && (
+              <p>
+                Review each suggestion after applying the reply.{" "}
+                {context.features.join(" ")}
+              </p>
             )}
-            {kind !== "unclear" && (
+            {kind !== "unclear" && !context?.features && (
               <label>
                 Decision for the brief
                 <textarea
@@ -476,6 +500,16 @@ export default function Review({
   const current = selected?.evidence[index],
     text = state.sources.original;
   const mark = useRef<HTMLElement>(null);
+  const sourcePanel = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const mobile = matchMedia("(max-width: 800px)");
+    const sync = () => {
+      if (sourcePanel.current) sourcePanel.current.open = !mobile.matches;
+    };
+    sync();
+    mobile.addEventListener("change", sync);
+    return () => mobile.removeEventListener("change", sync);
+  }, []);
   useEffect(() => {
     if (innerWidth > 800 && mark.current) {
       const p = mark.current.parentElement!;
@@ -502,6 +536,18 @@ export default function Review({
   function select(id: string) {
     pick(id);
     highlight(0);
+  }
+  function addCheck(label: (typeof requirements)[number]) {
+    const suggestion = checkRequirements(
+      text,
+      state.items.filter(
+        (i) => i.status === "pending" || i.status === "approved",
+      ),
+    ).find((i) => i.requirement === label);
+    if (!suggestion) return;
+    if (!state.items.some((i) => i.id === suggestion.id))
+      dispatch({ type: "save", item: suggestion });
+    reveal(suggestion.id);
   }
   function card(i: Item) {
     const active = i === selected,
@@ -548,7 +594,16 @@ export default function Review({
                 <button
                   key={j}
                   className="evidence"
-                  onClick={() => highlight(j)}
+                  onClick={() => {
+                    highlight(j);
+                    if (e.sourceId !== "original" || !sourcePanel.current)
+                      return;
+                    sourcePanel.current.open = true;
+                    requestAnimationFrame(() => {
+                      mark.current?.focus({ preventScroll: true });
+                      mark.current?.scrollIntoView({ block: "center" });
+                    });
+                  }}
                 >
                   <Quote />
                   {e.quote}
@@ -647,23 +702,91 @@ export default function Review({
       </div>
       <div className="gridReview">
         <div className="left">
-          <section className="card">
-            <h2>
-              <MessageSquareText aria-hidden />
-              Client request
-            </h2>
+          <details className="card request-source" ref={sourcePanel}>
+            <summary>
+              <MessageSquareText aria-hidden /> Client request
+            </summary>
             <div className="source">
               {current?.sourceId === "original" ? (
                 <>
                   {text.slice(0, current.start)}
-                  <mark ref={mark}>{current.quote}</mark>
+                  <mark tabIndex={-1} ref={mark}>
+                    {current.quote}
+                  </mark>
                   {text.slice(current.end)}
                 </>
               ) : (
                 text
               )}
             </div>
-          </section>
+            {selected && (
+              <button
+                onClick={() => {
+                  if (innerWidth <= 800 && sourcePanel.current)
+                    sourcePanel.current.open = false;
+                  reveal(selected.id);
+                }}
+              >
+                Return to decision
+              </button>
+            )}
+          </details>
+          <details className="card requirements">
+            <summary>Project essentials · Budget, launch and scope</summary>
+            {requirements.map((label) => {
+              const item = state.items.find(
+                (i) =>
+                  i.requirement === label &&
+                  i.status !== "superseded" &&
+                  (i.status !== "rejected" || i.disposition),
+              );
+
+              const active = item && item.status !== "rejected";
+              return (
+                <div key={label}>
+                  <strong>{label}</strong>
+                  {active ? (
+                    <button
+                      className="question-link"
+                      onClick={() => reveal(item.id)}
+                    >
+                      {item.status === "approved"
+                        ? "Approved"
+                        : item.question
+                          ? "Open question"
+                          : "Review source"}{" "}
+                      <ArrowRight />
+                    </button>
+                  ) : item?.disposition ? (
+                    <span>{item.disposition}</span>
+                  ) : (
+                    <button onClick={() => addCheck(label)}>
+                      Review {label.toLowerCase()}
+                    </button>
+                  )}
+                  {item && (item.status === "pending" || item.disposition) && (
+                    <select
+                      aria-label={label + " status"}
+                      value={item.disposition ?? ""}
+                      onChange={(e) =>
+                        dispatch({
+                          type: "disposition",
+                          id: item.id,
+                          revision: item.revision,
+                          value: dispositions.find((v) => v === e.target.value),
+                        })
+                      }
+                    >
+                      <option value="">Pending review</option>
+                      {dispositions.map((value) => (
+                        <option key={value}>{value}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              );
+            })}
+          </details>
           {!!questions.length && (
             <section className="card questions">
               <h2>

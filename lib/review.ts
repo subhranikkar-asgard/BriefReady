@@ -1,6 +1,11 @@
 import { Item, Kind, State, priorities, unresolved } from "./contract";
 import { make, span, verify } from "./verify";
-import { bareReply, asksForApprover, contextualLine } from "./answers";
+import {
+  bareReply,
+  replySuggestion,
+  asksForApprover,
+  contextualLine,
+} from "./answers";
 export const initial: State = { items: [], sources: {}, generation: 0 };
 export function timeline(s: State, item: Item) {
   const chain = [item];
@@ -65,6 +70,9 @@ export function applyDecision(s: State, c: Change) {
     s.sources[c.id]
   )
     return s;
+  const origin = timeline(s, old)[0];
+  const suggestion = replySuggestion(origin, c.reply);
+  if (suggestion?.issue) return s;
   const next = make(
     {
       kind: c.kind,
@@ -80,9 +88,22 @@ export function applyDecision(s: State, c: Change) {
     timeline(s, old)[0],
   );
   if (next.flags.length) return s;
+  next.requirement = old.requirement;
   next.previous = old.id;
   next.impact = scopeChange(old, c.kind) ?? undefined;
-  next.status = "approved";
+  // A feature list requires individual review, even after the reply is applied.
+  const features = suggestion?.features;
+  const replacements: Item[] = features
+    ? features.map((statement, index) => ({
+        ...next,
+        id: index ? c.id + "-" + index : c.id,
+        kind: "work",
+        statement,
+        status: "pending",
+      }))
+    : [{ ...next, status: "approved" }];
+  if (replacements.some((item) => s.items.some((i) => i.id === item.id)))
+    return s;
   return {
     ...s,
     sources: { ...s.sources, [c.id]: c.reply },
@@ -90,11 +111,17 @@ export function applyDecision(s: State, c: Change) {
       ...s.items.map((i): Item =>
         i === old ? { ...i, status: "superseded" } : i,
       ),
-      next,
+      ...replacements,
     ],
   };
 }
 export type Action =
+  | {
+      type: "disposition";
+      id: string;
+      revision: number;
+      value: Item["disposition"];
+    }
   | { type: "reset" }
   | { type: "load"; generation: number; text: string; items: Item[] }
   | { type: "save"; item: Item }
@@ -107,10 +134,33 @@ export function reduceReview(s: State, a: Action): State {
       ? { ...s, sources: { original: a.text }, items: a.items }
       : s;
   if (a.type === "apply") return applyDecision(s, a.change);
+  if (a.type === "disposition") {
+    const target = s.items.find((i) => i.id === a.id);
+    if (
+      !target?.requirement ||
+      target.revision !== a.revision ||
+      (target.status !== "pending" && !target.disposition)
+    )
+      return s;
+    return {
+      ...s,
+      items: s.items.map((i): Item =>
+        i !== target
+          ? i
+          : {
+              ...i,
+              disposition: a.value,
+              status: a.value ? "rejected" : "pending",
+              revision: i.revision + 1,
+            },
+      ),
+    };
+  }
   if (a.type === "save") {
     const old = s.items.find((i) => i.id === a.item.id);
     const item: Item = {
       ...a.item,
+      requirement: old?.requirement ?? a.item.requirement,
       status: "pending",
       revision: (old?.revision ?? -1) + 1,
     };
@@ -195,13 +245,20 @@ export function deriveBrief(s: State) {
   }));
   const work = section("Agreed work", "work");
   const tasks = work[1];
+  const constraints = section("Constraints", "constraint");
+  for (const item of s.items) {
+    if (item.requirement && item.disposition && item.status === "rejected") {
+      constraints[1].push(item.requirement + " — " + item.disposition);
+      constraints[2].push(item.id);
+    }
+  }
   const sections = (
     [
       work,
       section("Client to provide", "dependency"),
       section("Final approval", "approval"),
       section("Exclusions", "exclusion"),
-      section("Constraints", "constraint"),
+      constraints,
       ["Open questions", questions, questionItems.map((i) => i.id)],
     ] as const
   ).filter(([, rows]) => rows.length);

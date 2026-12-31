@@ -21,7 +21,8 @@ import {
   X,
   LoaderCircle,
 } from "lucide-react";
-import { prepare } from "../lib/verify";
+import { retrySeconds } from "../lib/retry";
+import { prepare, checkRequirements } from "../lib/verify";
 import {
   draftKey,
   emptySession,
@@ -236,6 +237,7 @@ export default function Workspace({ live }: { live: boolean }) {
     )
       return;
     flight.current?.abort();
+    flight.current = null;
     wait(false);
     dispatch({ type: "reset" });
     if (remember) clearDraft();
@@ -252,7 +254,7 @@ export default function Workspace({ live }: { live: boolean }) {
       input.current?.focus();
       return;
     }
-    if (busy) return;
+    if (flight.current || busy) return;
     if (available) {
       if (
         !confirm(
@@ -262,7 +264,6 @@ export default function Workspace({ live }: { live: boolean }) {
         return;
       clearDraft();
     }
-    flight.current?.abort();
     const controller = (flight.current = new AbortController());
     warn("");
     wait(true);
@@ -278,6 +279,20 @@ export default function Workspace({ live }: { live: boolean }) {
             AbortSignal.timeout(19000),
           ]),
         });
+        if (res.status === 429) {
+          const delay = retrySeconds(res.headers.get("Retry-After"));
+          if (!controller.signal.aborted)
+            warn(
+              "Gemini request limit reached. " +
+                (delay
+                  ? "Try again in " +
+                    delay +
+                    (delay === 1 ? " second." : " seconds.")
+                  : "Try again later.") +
+                " You can use local rules or review manually now.",
+            );
+          return;
+        }
         const data = await res.json();
         if (!res.ok)
           throw Error(
@@ -294,6 +309,7 @@ export default function Workspace({ live }: { live: boolean }) {
         items = data.items;
       } else items = manual ? [] : prepare(text);
       if (controller.signal.aborted) return;
+      if (!manual) items = checkRequirements(text, items);
       dispatch({ type: "load", text, items, generation: state.generation });
       go(1);
       window.scrollTo(0, 0);
@@ -305,7 +321,10 @@ export default function Workspace({ live }: { live: boolean }) {
             : "Analysis unavailable.") + " Retry or review manually.",
         );
     } finally {
-      if (!controller.signal.aborted) wait(false);
+      if (flight.current === controller) {
+        flight.current = null;
+        wait(false);
+      }
     }
   }
   return (
@@ -476,6 +495,7 @@ export default function Workspace({ live }: { live: boolean }) {
                   className="cancel-run"
                   onClick={() => {
                     flight.current?.abort();
+                    flight.current = null;
                     wait(false);
                     input.current?.focus();
                   }}

@@ -69,7 +69,9 @@ try {
     await p.locator(".answer-pair blockquote").innerText(),
     "my director",
   );
-  assert.equal(await p.locator(".brief-ring b").innerText(), "6");
+  assert.match(text, /project budget or budget range for the portal/i);
+  assert.match(text, /additional requirements or features for the portal/i);
+  assert.equal(await p.locator(".brief-ring b").innerText(), "8");
   assert.equal(await p.locator(".chart-key button").count(), 5);
   await click("Copy brief");
   assert.equal(await copy(), text);

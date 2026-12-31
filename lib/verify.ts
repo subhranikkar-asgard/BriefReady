@@ -1,5 +1,17 @@
-import { Candidate, Item, Span, Kind, unresolved } from "./contract";
-import { bareReply, shortDecisionError } from "./answers";
+import {
+  Candidate,
+  Item,
+  Span,
+  Kind,
+  unresolved,
+  requirements,
+} from "./contract";
+import {
+  calendarDate,
+  moneyRange,
+  bareReply,
+  shortDecisionError,
+} from "./answers";
 export const tentative =
   /\b(maybe|might|possibly|perhaps|later|if|unless|could|i guess|after approval|depending|tbd|unsure|not sure|let.s see|probably|potentially|undecided|optional|not decided|i don.t know)\b|\?/i;
 const negative =
@@ -107,7 +119,11 @@ function dates(text: string) {
               : s,
           label: d[0],
           event: m[0].toLowerCase().replace("go live", "launch"),
-          date: d[5] || (d[2] || d[3]).toLowerCase() + Number(d[1] || d[4]),
+          date:
+            d[5] ||
+            (d[2] || d[3]).toLowerCase().slice(0, 3) +
+              Number(d[1] || d[4]) +
+              (d[0].match(/\d{4}$/)?.[0] ?? ""),
         });
     });
   }
@@ -314,7 +330,16 @@ export function prepare(text: string, models?: Candidate[]) {
         ),
       );
     }
-    if (tentative.test(q)) {
+    if (
+      /^(?:(?:my|our|the|total|project|estimated|overall) )*budget\b/i.test(
+        q,
+      ) ||
+      /^(?:nothing else|(?:the )?scope (?:is )?(?:complete|final|confirmed))[.!]?$/i.test(
+        q,
+      )
+    ) {
+      add("constraint", q, null, "scope");
+    } else if (tentative.test(q)) {
       const subject = q
         .replace(/^(maybe |we might |perhaps )?(add |include )?/i, "")
         .replace(/ if .*/i, "")
@@ -394,4 +419,224 @@ export function prepare(text: string, models?: Candidate[]) {
     seen.add(key);
     return true;
   });
+}
+
+const budgetTerm =
+  /\b(?:budget|spend(?:ing)? limit|project cost|project price range)\b/i;
+const timelineQuestion =
+  /\b(?:launch|delivery|go live|handoff|release|completion|finish|due) (?:date|year|deadline)|\b(?:deadline|timeline)\b|\bwhen\b.*\b(?:launch|deliver|delivered|go live|release|completed|due)\b|\bASAP\b.*\bdate\b/i;
+const extraScope =
+  /\b(?:additional|other|more|extra) (?:requirements|features|must.haves)|anything else|nothing else|scope (?:is )?(?:complete|final|confirmed)|(?:any|other) (?:features|requirements) (?:to add|beyond)|specific project goals or features|(?:features|requirements|functionality)\b.*\bbeyond\b|any (?:other )?(?:features|requirements) (?:you|we)|(?:anything|what) else|is (?:this|that) (?:all|the full scope)/i;
+
+// Run after either extractor. Preserve specific questions and original source spans.
+export function checkRequirements(text: string, extracted: Item[]) {
+  let items = [...extracted];
+  const source = clauses(text);
+  const milestones = dates(text).filter((d) => d.event !== "review");
+  // A standalone milestone supplies timing evidence, even when the model
+  // classifies the sentence as a deliverable. Keep mixed work clauses intact.
+  const dateOnly = milestones.filter(({ s, label }) => {
+    const clause = source.find((c) => touches(c, s));
+    if (!clause) return false;
+    const wording = clause.quote.replace(label, "").trim();
+    return /^(?:launch|go live|delivery|handoff|release|deadline)(?: date)?(?: is)?(?: on| by| for)?\s*[.!;]?$/i.test(
+      wording,
+    );
+  });
+  items = items.filter(
+    (i) =>
+      i.kind !== "work" ||
+      !i.evidence.length ||
+      !i.evidence.every(
+        (e) =>
+          e.sourceId === "original" && dateOnly.some(({ s }) => touches(s, e)),
+      ),
+  );
+  const budgets = source.filter(
+    (s) =>
+      budgetTerm.test(s.quote) &&
+      !/\b(?:per (?:item|product)|unit price|menu price|product price)\b/i.test(
+        s.quote,
+      ),
+  );
+  const project = text
+    .match(
+      /\b(?:mobile app|app|website|portal|portfolio|logo|brochure|video)\b/i,
+    )?.[0]
+    .toLowerCase();
+  const subject = project ? " for the " + project : "";
+  const ambiguousDates = source.filter(
+    (s) =>
+      /^(?:the )?(?:launch|delivery|deadline|release|handoff|completion)\b/i.test(
+        s.quote,
+      ) &&
+      /\b(?:tbd|undecided|not decided|asap|unknown|soon|to be decided)\b/i.test(
+        s.quote,
+      ),
+  );
+  items = items.filter(
+    (i) =>
+      !["work", "constraint"].includes(i.kind) ||
+      !i.evidence.some(
+        (e) =>
+          ambiguousDates.some((s) => touches(e, s)) ||
+          budgets.some(
+            (s) =>
+              touches(e, s) &&
+              /^(?:(?:my|our|the|total|project|estimated|overall) )*budget\b/i.test(
+                s.quote,
+              ) &&
+              i.kind === "work",
+          ),
+      ),
+  );
+  const scope = source.filter((s) => extraScope.test(s.quote));
+  for (const requirement of requirements) {
+    const timing = requirement === "Launch or delivery";
+    const budget = requirement === "Budget";
+    const pattern = timing
+      ? timelineQuestion
+      : budget
+        ? budgetTerm
+        : extraScope;
+    const matches = items.filter(
+      (i) =>
+        i.question &&
+        pattern.test(i.question) &&
+        (i.kind === "missing" ||
+          (i.evidence.length && i.evidence.length === i.quotes.length)),
+    );
+    const conflict = matches.find((i) => i.kind === "conflict");
+    const evidence = timing
+      ? milestones.length
+        ? milestones.map((d) => d.s)
+        : ambiguousDates
+      : budget
+        ? budgets
+        : scope;
+    const first = evidence[0];
+    const label = milestones[0]?.label;
+    const explicitFeatures =
+      !timing &&
+      !budget &&
+      first &&
+      /\badditional (?:features|requirements)\s*(?::|include|are)\s*(?!unknown\b|undecided\b|tbd\b)[a-z0-9]/i.test(
+        first.quote,
+      );
+    const complete =
+      first &&
+      !tentative.test(first.quote) &&
+      (timing
+        ? milestones.length > 0 &&
+          milestones.every((d) => calendarDate(d.label))
+        : budget
+          ? budgets.length === 1 &&
+            moneyRange(
+              first.quote
+                .split(budgetTerm)
+                .at(-1)!
+                .trim()
+                .replace(/^(?:is |of |:|=|range |will be |between )+/i, "")
+                .trim()
+                .replace(/[.!;]$/, ""),
+            )
+          : explicitFeatures ||
+            /\bno (?:additional|other|more|extra)|nothing else|scope (?:is )?(?:complete|final|confirmed)/i.test(
+              first.quote,
+            ));
+    const linked =
+      first &&
+      items.find(
+        (i) =>
+          (i.kind === "constraint" ||
+            (explicitFeatures && i.kind === "work") ||
+            (!timing && !budget && i.kind === "exclusion")) &&
+          !i.requirement &&
+          !i.flags.length &&
+          i.evidence.some((e) => touches(e, first)),
+      );
+    const existing =
+      conflict ?? matches.find((i) => i.kind !== "missing") ?? matches[0];
+    const question = timing
+      ? label && calendarDate(label, false) && !calendarDate(label)
+        ? "Which year applies to the " +
+          milestones[0].event +
+          " date " +
+          label +
+          "?"
+        : /asap/i.test(text)
+          ? "What is the target launch date" + subject + "?"
+          : "What is the expected launch or delivery date" + subject + "?"
+      : budget
+        ? "What is the project budget or budget range" + subject + "?"
+        : "Are there any additional requirements or features" + subject + "?";
+    let check: Item;
+    if (conflict) check = conflict;
+    else if (complete && (linked || evidence.length === 1)) {
+      check =
+        linked ||
+        make(
+          {
+            kind:
+              !budget && !timing && negative.test(first.quote)
+                ? "exclusion"
+                : "constraint",
+            statement: first.quote,
+            topic: requirement,
+            question: null,
+            quotes: [first.quote],
+            priority: timing ? "timing" : "scope",
+          },
+          text,
+          [first],
+        );
+    } else if (existing && !first) check = existing;
+    else
+      check = make(
+        {
+          kind: first ? "unclear" : "missing",
+          statement: requirement,
+          topic: requirement,
+          question,
+          priority: timing ? "timing" : "scope",
+          quotes: evidence.map((s) => s.quote),
+        },
+        text,
+        evidence,
+      );
+    // A partial date or disputed amount is one open decision, never an
+    // independently approvable constraint alongside the clarification.
+    if (!complete && !conflict && first) {
+      items = items.filter(
+        (i) =>
+          i.kind !== "constraint" ||
+          !i.evidence.some((e) => evidence.some((s) => touches(e, s))) ||
+          !(
+            budget
+              ? budgetTerm
+              : timing
+                ? /launch|delivery|release|handoff|deadline|go live/i
+                : extraScope
+          ).test(i.statement),
+      );
+    }
+    if (existing && !items.includes(check) && items.includes(existing)) {
+      items[items.indexOf(existing)] = check;
+    }
+    items = items.filter(
+      (i) => i === check || !matches.includes(i) || i.kind === "conflict",
+    );
+    const position = items.indexOf(check);
+    const tagged = {
+      ...check,
+      ...(budget && complete && first && check.kind === "constraint"
+        ? { statement: first.quote, quotes: [first.quote], evidence: [first] }
+        : {}),
+      requirement,
+      priority: timing ? ("timing" as const) : check.priority,
+    };
+    if (position < 0) items.push(tagged);
+    else items[position] = tagged;
+  }
+  return items;
 }

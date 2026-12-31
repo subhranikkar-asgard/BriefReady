@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { State, shape } from "./contract";
+import { State, shape, requirements, dispositions } from "./contract";
 import { Action, initial, reduceReview, safe } from "./review";
 
 type Snapshot = { state: State; target?: string };
@@ -50,6 +50,8 @@ export function sessionReducer(
 }
 
 const item = shape.shape.items.element.extend({
+  requirement: z.enum(requirements).optional(),
+  disposition: z.enum(dispositions).optional(),
   id: z.string(),
   status: z.enum(["pending", "approved", "superseded", "rejected"]),
   revision: z.int().nonnegative(),
