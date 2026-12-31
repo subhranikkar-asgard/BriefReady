@@ -8,6 +8,9 @@ import {
   MessageSquareReply,
   Pencil,
   Quote,
+  MessageSquareText,
+  MessageCircleQuestion,
+  BadgeCheck,
 } from "lucide-react";
 import {
   State,
@@ -332,7 +335,11 @@ export default function Review({
     const active = i === selected,
       prior = state.items.find((p) => p.id === i.previous);
     return (
-      <article key={i.id} className={active ? "selected" : ""}>
+      <article
+        key={i.id}
+        data-status={i.status}
+        className={active ? "selected" : ""}
+      >
         <button
           className="summary"
           aria-expanded={active}
@@ -435,7 +442,10 @@ export default function Review({
       <div className="gridReview">
         <div className="left">
           <section className="card">
-            <h2>Client request</h2>
+            <h2>
+              <MessageSquareText aria-hidden />
+              Client request
+            </h2>
             <div className="source">
               {current?.sourceId === "original" ? (
                 <>
@@ -450,7 +460,10 @@ export default function Review({
           </section>
           {!!questions.length && (
             <section className="card questions">
-              <h2>Open questions · {questions.length}</h2>
+              <h2>
+                <MessageCircleQuestion aria-hidden />
+                Open questions · {questions.length}
+              </h2>
               {questions.slice(0, more ? undefined : 3).map((q, j) => (
                 <p key={j}>{q}</p>
               ))}
@@ -483,7 +496,10 @@ export default function Review({
             </p>
           )}
           {!!approved.length && (
-            <h2 className="mt-6">Approved · {approved.length}</h2>
+            <h2 className="mt-6">
+              <BadgeCheck aria-hidden />
+              Approved · {approved.length}
+            </h2>
           )}
           {approved.map(card)}
         </section>

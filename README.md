@@ -64,3 +64,5 @@ Use a focused branch, reproduce defects in tests, and rerun lint, typecheck, tes
 The project owner supplied the product checklist and configured the server credential. OpenAI Codex assisted with implementation, testing, deployment and documentation. Gemini suggests items at runtime. Reviewers approve each decision. See [release verification](VERIFICATION.md), [production screenshots](evidence/production) and [commit history](https://github.com/subhranikkar-asgard/BriefReady/commits/main). No user-study or productivity result is claimed.
 
 DM Sans and Source Serif 4 use SIL Open Font License 1.1. Lucide React includes ISC and third-party notices. See [asset notices](NOTICES.md) and each installed package for its licence.
+
+The glass wallpaper was created for BriefReady with OpenAI image generation and encoded as WebP. The interface uses custom SVG artwork, translucent controls and CSS motion with a reduced-motion preference.

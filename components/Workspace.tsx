@@ -24,44 +24,67 @@ const bakery =
   "Build a modern bakery website ASAP. Add a menu page. I’ll send the photos. Maybe add online ordering later.";
 function Plane() {
   return (
-    <svg className="plane" aria-hidden viewBox="0 0 250 148" fill="none">
+    <svg className="plane" aria-hidden viewBox="0 0 300 108" fill="none">
       <defs>
-        <pattern
-          id="hatch"
-          width="4"
-          height="4"
-          patternUnits="userSpaceOnUse"
-          patternTransform="rotate(35)"
-        >
-          <path d="M0 0V5" stroke="#a41432" strokeWidth="1.4" />
-        </pattern>
+        <linearGradient id="wing" x1="0" x2=".7" y2="1">
+          <stop stopColor="#fff" />
+          <stop offset=".3" stopColor="#b9dcff" />
+          <stop offset=".67" stopColor="#8e88ff" />
+          <stop offset="1" stopColor="#4432ce" />
+        </linearGradient>
+        <linearGradient id="fold" x1="0" x2="1" y2=".4">
+          <stop stopColor="#4b36c5" />
+          <stop offset=".42" stopColor="#6550fb" />
+          <stop offset=".75" stopColor="#93a6ff" />
+          <stop offset="1" stopColor="#ecfdff" />
+        </linearGradient>
+        <linearGradient id="sail" x1=".3" y1="1" x2=".7" y2="0">
+          <stop stopColor="#5641e6" />
+          <stop offset=".45" stopColor="#7772ff" />
+          <stop offset=".73" stopColor="#b7b4ff" />
+          <stop offset="1" stopColor="#fcfdff" />
+        </linearGradient>
+        <path id="glint" d="M0-10Q1-1 8 0Q1 1 0 10Q-1 1-8 0Q-1-1 0-10Z" />
       </defs>
       <path
         className="trail"
-        d="M4 122C78 160 136 78 95 80C57 82 95 153 171 65"
-        stroke="#c52243"
-        strokeWidth="1.8"
+        d="M13 63C40 93 96 85 85 61C73 39 43 85 86 91Q105 94 134 70"
+        stroke="#7263df"
+        strokeWidth="1.9"
         strokeLinecap="round"
-        strokeDasharray="6 7"
+        strokeDasharray="4 7"
       />
-      <g
-        className="fly"
-        stroke="#ac1231"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      >
-        <path d="M132 36 236 7 199 93 178 63 160 81 163 52Z" fill="#e63152" />
-        <path d="m132 36 104-29-73 45Z" fill="#ff7183" />
-        <path d="m163 52 73-45-63 51-13 23Z" fill="#fff4ed" />
-        <path d="m160 81 13-23 10 9Z" fill="#8e1029" />
-        <path d="m173 58 63-51-37 86Z" fill="#fa445f" />
-        <path d="m173 58 63-51-37 86Z" fill="url(#hatch)" />
+      <g className="fly" strokeLinejoin="round">
         <path
-          d="m139 36 90-26M175 58l55-45"
-          stroke="#ffe1dc"
-          strokeWidth="1.2"
+          d="M99 38Q94 35 101 33L199 8Q204 7 201 14L168 90Q166 95 162 90L145 67L130 79Q127 81 127 76L128 54Z"
+          fill="url(#wing)"
+          stroke="#7164ea"
+          strokeWidth="2"
         />
+        <path
+          d="M99 36L200 9L129 54Z"
+          fill="url(#wing)"
+          stroke="#fbfcff"
+          strokeWidth="1.6"
+        />
+        <path d="M129 54L200 9L140 61L129 78Z" fill="url(#fold)" />
+        <path d="M129 78L140 60L150 64Z" fill="#372490" />
+        <path
+          d="M140 60L200 10L166 91Z"
+          fill="url(#sail)"
+          stroke="#ecebff"
+          strokeWidth="1.5"
+        />
+        <path d="M141 60L200 10L166 91" stroke="white" strokeWidth="1.5" />
+        <path d="M166 89L195 23L165 83Z" fill="#3931b4" opacity=".4" />
       </g>
+      <use href="#glint" transform="translate(220 58)" fill="#8971f8" />
+      <use
+        href="#glint"
+        transform="translate(235 40) scale(.55)"
+        fill="#856ff3"
+      />
+      <use href="#glint" transform="translate(89 19) scale(.66)" fill="#fff" />
     </svg>
   );
 }
@@ -201,25 +224,28 @@ export default function Workspace({ live }: { live: boolean }) {
           <section className="hero">
             <Plane />
             <h1>
-              From client message
-              <br />
-              to{" "}
-              <em>
-                clear brief.
-                <svg viewBox="0 0 310 20" aria-hidden>
-                  <path
-                    d="M3 16Q126 -5 304 10Q311 12 301 13Q158 5 9 19Z"
-                    fill="currentColor"
-                  />
-                </svg>
-              </em>
+              From client message{" "}
+              <span>
+                to <em>clear brief.</em>
+              </span>
             </h1>
-            <p>
-              Paste a client request. Review each commitment before it reaches
-              your brief.
-            </p>
+            <p>Paste a client request. Review the scope. Share your brief.</p>
           </section>
-          <section className="card composer">
+          <section
+            className="card composer"
+            onPointerMove={(event) => {
+              if (
+                event.pointerType !== "mouse" ||
+                window.matchMedia("(prefers-reduced-motion: reduce)").matches
+              )
+                return;
+              const card = event.currentTarget;
+              card.style.setProperty(
+                "--shine",
+                event.clientX - card.getBoundingClientRect().left + "px",
+              );
+            }}
+          >
             <div className="row">
               <label htmlFor="message">
                 <MessageSquareText />
@@ -332,10 +358,11 @@ export default function Workspace({ live }: { live: boolean }) {
           </section>
           <div className="privacy">
             <LockKeyhole />
-            {live
-              ? "Gemini sends text to Google, which may use free-tier inputs to improve products. Manual review stays in this tab."
-              : "Your text stays in this tab."}{" "}
-            Use fictional or redacted text.
+            <span>
+              {live
+                ? "Use redacted text. Google may use Gemini inputs to improve products. Manual review stays in this tab."
+                : "Your text stays in this tab. Use fictional or redacted text."}
+            </span>
           </div>
         </main>
       ) : page === 1 ? (

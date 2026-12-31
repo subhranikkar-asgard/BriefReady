@@ -1,1 +1,9 @@
-<svg viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="6" width="26" height="32" rx="6" fill="#ee9ca9" transform="rotate(-12 16 22)"/><rect x="10" y="2" width="27" height="33" rx="6" fill="#bf173b" transform="rotate(6 23 18)"/><path d="m16 19 5 5 10-11" fill="none" stroke="white" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44">
+ <defs>
+ <linearGradient id="a" x1="0" y1="0" x2=".9" y2="1"><stop stop-color="#b8e3ff"/><stop offset=".42" stop-color="#847aff"/><stop offset="1" stop-color="#4533d9"/></linearGradient>
+ <linearGradient id="b" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#c6c3ff"/><stop offset=".48" stop-color="#7363fa"/><stop offset="1" stop-color="#4932cc"/></linearGradient>
+ </defs>
+ <rect x="4" y="7" width="29" height="33" rx="8" transform="rotate(-14 19 23)" fill="url(#a)" stroke="#5541cb"/>
+ <rect x="11" y="3" width="29" height="35" rx="8" transform="rotate(8 25 21)" fill="url(#b)" stroke="#fafaff" stroke-width="1.25"/>
+ <path d="m18 21 5 5 10-11" fill="none" stroke="white" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
