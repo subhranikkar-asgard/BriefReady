@@ -1,5 +1,41 @@
 # Release verification
 
+## Project essentials · 31 December 2026
+
+Local branch `feature/requirement-checks`, based on `37f6b87`. The comparison uses the team's shared build checklist, especially steps 7–21 and 28. The exact Round 1 submission was unavailable.
+
+| Planned behaviour | Where to check | Evidence and limits |
+| --- | --- | --- |
+| Trace decisions to exact source text | Review → select a quote → Return to decision | `tests/essentials.mjs` checks mobile navigation. Exact matches still need a human interpretation. |
+| Keep incompatible dates open | Analyse “Launch on 3 May. Launch on 8 May.” | `tests/smoke.mjs` selects the second quote. `tests/requirements.test.ts` checks one conflict. |
+| Apply a menu-only reply to one decision | Bakery → online ordering → Add reply → Preview change | `tests/smoke.mjs` checks the exclusion, menu task and remaining date question. |
+| Generalise to another domain | More examples → School portal or Photography portfolio | `tests/context.mjs` and `tests/handoff.mjs` cover local examples. A fresh live run on this revision is pending. |
+| Require approval before adding work | Review → Approve → View brief | `lib/review.ts` derives tasks from approved work with valid evidence. Rejecting a suggestion creates no exclusion. |
+| Provide a model path with recovery | Request → Gemini, local rules or manual review | The first implementation used OpenAI. Commit `8d3037c` switched to Gemini. The team's reason is undocumented. `tests/quota.mjs` intercepts requests locally with synthetic responses. |
+| Copy a client summary and private tasks | Brief → Copy brief or Copy tasks | Both use the reviewed state. The new reviewer choices appear under Constraints. |
+
+### Local extraction sample
+
+Run `node --import tsx tests/extraction.mjs` for the 12 labelled inputs, expected and observed suggestion kinds, and open categories. B means budget, D means launch or delivery, S means additional scope. The local run matched all 12 expected sequences of non-missing item kinds and category sets. Across 12 inputs there were 0 missed essential questions, 0 quote-offset mismatches and 0 tasks before approval. This checks structure and source alignment. It does not measure paraphrase quality or reviewer accuracy. The separate Gemini run below used the public analysis endpoint and this branch’s local requirement checks.
+
+### Live Gemini and simulated mobile checks
+
+A 390-pixel Chrome session sent a fresh synthetic bakery request to the deployed analysis endpoint. An initial direct request returned 503. The browser run returned 200 with the unique project identifier. The local review kept ₹25,000 out of the follow-up list, asked which year applied to 15 February and asked about additional scope. This exercised the deployed provider route with the local UI.
+
+The first 12-case run produced 7 usable responses, 2 unavailable responses (503), 2 invalid outputs (502) and 1 rate limit (429). All 7 usable results matched the expected open categories, with 0 pre-approval tasks and 0 mismatched quote offsets. Four suggestion sequences differed. “Build a website” produced a clarification, conflicting budgets produced a conflict, and both single launch dates produced an extra work suggestion. The latter prompted a fix for standalone milestone sentences and a regression test with both date variants. These figures describe the first run before that fix.
+
+After the rate-limit window, four previously unavailable cases returned usable results. The complete shop, two-date conflict and explicit budget matched expectations. “No additional requirements” produced an exclusion plus an extra question about goals or features. Both date-only inputs were retested live after the fix and produced the expected constraint or year clarification without work. Across attempts, 11 distinct inputs returned usable results. “Budget TBD.” returned 502 invalid_output on all three attempts. The local sample handled it as an unresolved budget. Counting open categories alone can miss redundant questions.
+
+A separate Chrome self-test at 360 pixels simulated connection loss during the bakery task. Input survived, local recovery worked, and excluding online ordering kept it out of the task list. Manual copy after simulated clipboard denial matched the copied brief.
+
+### Reproduction
+
+Run `npm ci`, `npm run lint`, `npm run typecheck`, `node --import tsx --test --test-isolation=none tests/*.test.ts` and `npm run build`. Start a keyless server with `npm start -- -H 127.0.0.1 -p 3123`. Run `node tests/smoke.mjs`, `node tests/essentials.mjs` and `node tests/quota.mjs` sequentially in Chrome. The quota test starts its own server on port 3124. It checks rapid submission, a retry delay, a response without a delay and local recovery.
+
+Node 26.13.1 and npm 12.2.3. Lint, type checking, 34 automated tests and the production build passed. The Chrome smoke check passed at 1360, 360 and 390 CSS pixels. The 360-pixel essentials check passed for source navigation, focus return, both dispositions, year completion and copied questions. The simulated quota test passed. In Chromium at 200% browser zoom (683 × 406 CSS pixels), keyboard navigation reached intake, analysis, the quote, return, approval, reply dialog, Escape, brief and copy. After adding scroll clearance, the checked controls stayed inside the viewport without horizontal overflow.
+
+Physical phone, cellular loss, on-screen keyboard and three unassisted volunteer sessions remain pending. The browser checks use synthetic data.
+
 ## Local review and handoff update
 
 The updated production build was tested locally. The checks below are separate from the original 22 hackathon cases.

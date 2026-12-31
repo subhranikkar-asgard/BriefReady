@@ -47,7 +47,7 @@ try {
     await page
       .getByLabel("Exact client reply")
       .fill("Menu only for launch. We’ll take orders by phone.");
-    await page.locator("select").selectOption("exclusion");
+    await page.locator("dialog select").selectOption("exclusion");
     await click("Preview change");
     await shot("preview");
     await click("Apply change");

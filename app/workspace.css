@@ -689,3 +689,31 @@ dialog .row > button[aria-label="Close"] {
     background: #fffaf6;
   }
 }
+
+.requirements > div {
+  display: grid;
+  gap: 5px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.requirements select {
+  width: 100%;
+  min-width: 0;
+}
+.request-source summary,
+.requirements summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding-block: 6px;
+}
+.request-source summary svg {
+  display: inline;
+  width: 18px;
+  vertical-align: middle;
+}
+.request-source button {
+  margin-top: 12px;
+}
+html {
+  scroll-padding-block: 12px;
+}

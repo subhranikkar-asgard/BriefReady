@@ -64,6 +64,19 @@ export function dateDecision(item: Item, raw: string) {
   const milestones = item.question.match(
     /\b(?:launch|review|delivery|handoff|release|deadline)\b/gi,
   );
+  const year = item.question.match(
+    /^Which year applies to the (launch|delivery|handoff|release|deadline) date (.+)\?$/i,
+  );
+  if (year && /^\d{4}$/.test(raw.trim()))
+    return (
+      year[1][0].toUpperCase() +
+      year[1].slice(1) +
+      " on " +
+      year[2] +
+      " " +
+      raw.trim() +
+      "."
+    );
   if (milestones?.length !== 1) return;
   const date = raw.trim().replace(/\.$/, "");
   const month =

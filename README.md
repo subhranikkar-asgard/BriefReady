@@ -16,6 +16,8 @@ Turn one English client message into an evidence-backed brief and freelancer che
 
 **Review manually** opens a blank review. Choose **Add item**, label it, highlight a passage and choose **Use selection**. For a conflict select two separate passages in turn. Missing details need only a question. Save, review and explicitly approve supported work. Rejecting a proposal removes it without creating an exclusion.
 
+**Project essentials** in Review checks budget, launch or delivery, and additional requirements. Select an entry to inspect its source or answer an open question. A date such as “15 February” prompts for the year. Choose **Not applicable** or **To be decided later** to record a reviewer decision under Constraints. Return it to **Pending review** to reopen it. In manual review, choose each check individually. On small screens, select a quote to open the request and use **Return to decision** to resume.
+
 **Review tools** show the share of current decisions reviewed, counting approvals and rejections once. A later answer replaces its predecessor. Reversing a recorded exclusion into work shows a scope expansion before applying it. This check works on the same decision chain. It cannot infer changes between unrelated items. Undo restores up to 20 review actions during the current session.
 
 **View brief** keeps the private freelancer checklist and decision history separate from the client confirmation. The animated overview counts the entries in each section. Choose a section to jump to it. The message icon beside a decision shows the original question and exact client reply. The arrow beside an open question takes you to review it.

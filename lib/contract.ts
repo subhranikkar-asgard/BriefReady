@@ -53,7 +53,15 @@ export type Span = {
   end: number;
   quote: string;
 };
+export const requirements = [
+  "Budget",
+  "Launch or delivery",
+  "Additional requirements",
+] as const;
+export const dispositions = ["Not applicable", "To be decided later"] as const;
 export type Item = Candidate & {
+  requirement?: (typeof requirements)[number];
+  disposition?: (typeof dispositions)[number];
   id: string;
   revision: number;
   status: "pending" | "approved" | "superseded" | "rejected";

@@ -1,11 +1,18 @@
+import { retrySeconds } from "../../../lib/retry";
 import { z } from "zod";
 import { request, output, priorities, labelsKeys } from "../../../lib/contract";
 import { prepare } from "../../../lib/verify";
 const headers = { "Cache-Control": "no-store" };
-const fail = (status: number, code: string) =>
+const fail = (status: number, code: string, delay?: number) =>
   Response.json(
     { error: { code, retryable: status >= 500 || status === 429 } },
-    { status, headers },
+    {
+      status,
+      headers:
+        delay === undefined
+          ? headers
+          : { ...headers, "Retry-After": String(delay) },
+    },
   );
 async function read(r: Request | Response, max: number) {
   const reader = r.body?.getReader();
@@ -42,7 +49,12 @@ export async function POST(req: Request) {
     start = Date.now();
     count = 0;
   }
-  if (++count > 10) return fail(429, "rate_limit");
+  if (++count > 10)
+    return fail(
+      429,
+      "rate_limit",
+      Math.ceil((start + 60000 - Date.now()) / 1000),
+    );
   const signal = AbortSignal.timeout(15000);
   try {
     const format = [
@@ -109,7 +121,12 @@ export async function POST(req: Request) {
         }),
       },
     );
-    if (res.status === 429) return fail(429, "rate_limit");
+    if (res.status === 429)
+      return fail(
+        429,
+        "rate_limit",
+        retrySeconds(res.headers.get("Retry-After")),
+      );
     if (res.status === 404) return fail(503, "model_unavailable");
     if (res.status === 400) {
       const detail = await read(res, 16384).catch(() => null);
