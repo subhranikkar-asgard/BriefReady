@@ -104,7 +104,12 @@ export function reduceReview(s: State, a: Action): State {
 export function deriveBrief(s: State) {
   const pending = s.items.filter((i) => i.status === "pending");
   const questions = pending
-    .filter((i) => i.question || i.flags.length)
+    .filter(
+      (i) =>
+        (i.kind === "missing" ||
+          (i.evidence.length > 0 && i.evidence.length === i.quotes.length)) &&
+        (i.question || i.flags.length),
+    )
     .sort(
       (a, b) =>
         priorities.indexOf(a.priority) - priorities.indexOf(b.priority) ||

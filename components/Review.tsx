@@ -21,7 +21,7 @@ import {
   Candidate,
 } from "../lib/contract";
 import { Action, applyDecision, deriveBrief, safe } from "../lib/review";
-import { make, span } from "../lib/verify";
+import { make, span, tentativeSubject } from "../lib/verify";
 import { Copy } from "./Draft";
 type Props = { state: State; dispatch: Dispatch<Action> };
 function Modal({
@@ -36,8 +36,13 @@ function Modal({
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
+    const opener = document.activeElement;
     d.showModal();
-    return () => d.close();
+    return () => {
+      d.close();
+      if (opener instanceof HTMLButtonElement && opener.isConnected)
+        opener.focus();
+    };
   }, []);
   return (
     <dialog ref={ref} onCancel={close}>
@@ -197,6 +202,9 @@ function Reply({
     [value, edit] = useState(""),
     [preview, show] = useState(false),
     [id] = useState(() => crypto.randomUUID());
+  const subject = item.evidence
+    .map((e) => tentativeSubject(e.quote))
+    .find(Boolean);
   const change = {
     target: item.id,
     revision: item.revision,
@@ -206,9 +214,10 @@ function Reply({
       value ||
       (kind === "exclusion" &&
       /\bonly\b/i.test(reply) &&
-      item.kind === "unclear"
-        ? item.statement.charAt(0).toUpperCase() +
-          item.statement.slice(1).replace(/[.!]$/, "") +
+      item.kind === "unclear" &&
+      subject
+        ? subject.charAt(0).toUpperCase() +
+          subject.slice(1) +
           " excluded" +
           (/\blaunch\b/i.test(reply) ? " at launch" : "") +
           ". " +
@@ -342,10 +351,18 @@ export default function Review({
         {active && (
           <div className="detail enter">
             {prior && (
-              <p>
-                Replaced “{prior.question || prior.statement}” with a client
-                reply.
-              </p>
+              <>
+                <p>
+                  Replaced “{prior.question || prior.statement}” with a client
+                  reply.
+                </p>
+                {prior.evidence.map((e) => (
+                  <blockquote key={e.start}>
+                    Original evidence · {e.quote}
+                  </blockquote>
+                ))}
+                <strong>Client reply</strong>
+              </>
             )}
             {i.evidence.map((e, j) => (
               <button key={j} className="evidence" onClick={() => highlight(j)}>
@@ -409,7 +426,7 @@ export default function Review({
   return (
     <main className="workspace enter">
       <div className="row heading">
-        <h1>Review scope</h1>
+        <h1 tabIndex={-1}>Review scope</h1>
         <button className="primary" onClick={draft}>
           View brief
           <ArrowRight />

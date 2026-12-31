@@ -171,7 +171,10 @@ export async function POST(req: Request) {
     const items = prepare(text, parsed.data.items);
     if (!items.length) return fail(502, "invalid_output");
     return Response.json({ items }, { headers });
-  } catch {
-    return signal.aborted ? fail(504, "timeout") : fail(502, "invalid_output");
+  } catch (error) {
+    return signal.aborted ||
+      (error instanceof Error && error.name === "TimeoutError")
+      ? fail(504, "timeout")
+      : fail(502, "invalid_output");
   }
 }

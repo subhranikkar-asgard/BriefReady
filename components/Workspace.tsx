@@ -83,6 +83,12 @@ export default function Workspace({ live }: { live: boolean }) {
     window.addEventListener("beforeunload", leave);
     return () => window.removeEventListener("beforeunload", leave);
   }, [text]);
+  useEffect(() => {
+    if (page)
+      document
+        .querySelector<HTMLElement>("main h1")
+        ?.focus({ preventScroll: true });
+  }, [page]);
   function reset(clear = true) {
     if (
       (page || text) &&

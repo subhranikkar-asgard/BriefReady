@@ -44,7 +44,7 @@ export default function Draft({
   return (
     <main className="workspace enter">
       <div className="row heading">
-        <h1>Your brief</h1>
+        <h1 tabIndex={-1}>Your brief</h1>
         <button onClick={back}>
           <ArrowLeft />
           Review

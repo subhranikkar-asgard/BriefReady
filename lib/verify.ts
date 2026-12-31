@@ -1,6 +1,6 @@
 import { Candidate, Item, Span, Kind, unresolved } from "./contract";
 export const tentative =
-  /\b(maybe|might|possibly|perhaps|later|if|unless|could consider|after approval|depending|tbd|unsure|not sure|let.s see|probably|potentially|undecided|optional|not decided|i don.t know)\b|\?/i;
+  /\b(maybe|might|possibly|perhaps|later|if|unless|could|i guess|after approval|depending|tbd|unsure|not sure|let.s see|probably|potentially|undecided|optional|not decided|i don.t know)\b|\?/i;
 const negative =
   /\b(no|not|never|don.t|exclude\w*|omit|skip|outside|without)\b/i;
 const duty =
@@ -72,6 +72,14 @@ export function conflicts(text: string) {
   });
 }
 export const touches = (a: Span, b: Span) => a.start < b.end && a.end > b.start;
+// A tentative statement is not a usable label for an approved exclusion.
+export function tentativeSubject(quote: string) {
+  return quote
+    .trim()
+    .match(
+      /^(?:maybe |perhaps |we might )(?:add|include|offer) ([^.!?]+?)(?: later)?[.!?]?$/i,
+    )?.[1];
+}
 export function verify(c: Candidate, text: string, evidence: Span[]) {
   if (c.kind === "missing") return ["Ask the client for this detail."];
   if (
@@ -158,12 +166,52 @@ export function prepare(text: string, models?: Candidate[]) {
   );
   const overlaps = (s: Span) =>
     groups.some((g) => g.spans.some((t) => touches(s, t)));
-  if (models)
-    return items.concat(
-      models
-        .map((c) => make(c, text))
-        .filter((i) => !i.evidence.some(overlaps)),
-    );
+  if (models) {
+    for (const c of models) {
+      const i = make(c, text);
+      if (i.evidence.some(overlaps)) continue;
+      const quoted = i.quotes.join(" ");
+      if (i.kind === "work" && /\b(modern|asap)\b/i.test(quoted)) {
+        i.statement =
+          i.statement.replace(/\bmodern\s+|\s+asap\b/gi, "").trim() ||
+          c.statement;
+      }
+      if (
+        i.kind === "constraint" &&
+        /\b(asap|soon|tbd)\b/i.test(quoted) &&
+        i.evidence.length
+      ) {
+        i.kind = "unclear";
+        i.question = "What is the target launch date?";
+        i.priority = "timing";
+        i.flags = ["Needs a client reply."];
+      }
+      const subject = tentativeSubject(quoted);
+      if (i.kind === "unclear" && subject) {
+        i.priority = "scope";
+        i.question = "Should we include " + subject + " at launch?";
+      }
+      if (!i.question || !items.some((x) => x.question === i.question))
+        items.push(i);
+    }
+    // Supplement only open questions. Local rules never add a commitment to AI results.
+    const gaps: [RegExp, RegExp][] = [
+      [
+        /target launch date|confirmed launch date/i,
+        /launch date|timeline|deadline|go live|exact date/i,
+      ],
+      [/style reference/i, /style|visual reference|design reference/i],
+      [/menu prices/i, /pric/i],
+      [/final approval/i, /approv|sign.off/i],
+    ];
+    for (const suggestion of prepare(text)) {
+      if (!suggestion.question || items.length >= 24) continue;
+      const gap = gaps.find(([topic]) => topic.test(suggestion.question!));
+      if (gap && !items.some((i) => i.question && gap[1].test(i.question)))
+        items.push(suggestion);
+    }
+    return items;
+  }
   for (const s of clauses(text)) {
     if (overlaps(s)) continue;
     const q = s.quote;
