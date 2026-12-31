@@ -37,6 +37,9 @@ import {
   scopeOptions,
   suggestion,
   dateDecision,
+  approvalDecision,
+  asksForApprover,
+  contextualLine,
 } from "../lib/answers";
 import { make, span, tentativeSubject, suggestedEvidence } from "../lib/verify";
 import { Copy, Modal, HistoryButton, Progress } from "./Controls";
@@ -213,10 +216,14 @@ function Reply({
   const options = scopeOptions(
     item.previous && item.status === "approved" ? original : item,
   );
-  const revisiting = !!options.length && original !== item;
+  const revisiting = !!original.question && original !== item;
   const answer = suggestion(options, reply);
-  const date = dateDecision(item, reply);
-  const kind = answer?.kind ?? customKind ?? (date ? "constraint" : "unclear");
+  const date = dateDecision(original, reply);
+  const approver = asksForApprover(original);
+  const kind =
+    answer?.kind ??
+    customKind ??
+    (approver ? "dependency" : date ? "constraint" : "unclear");
   const subject = item.evidence
     .map((e) => tentativeSubject(e.quote))
     .find(Boolean);
@@ -228,6 +235,7 @@ function Reply({
     /\bonly\b/i.test(fullReply);
   const suggested =
     answer?.statement ??
+    (kind === "dependency" ? approvalDecision(original, reply) : undefined) ??
     (kind === "constraint" ? date : undefined) ??
     (bareReply(fullReply)
       ? ""
@@ -299,8 +307,15 @@ function Reply({
             )}
             <h4>Exact client reply</h4>
             <blockquote>{reply}</blockquote>
-            <h4>After · {labels[kind]}</h4>
-            <p className="decision-result">{statement.trim()}</p>
+            <h4>
+              After ·{" "}
+              {approver && kind === "dependency"
+                ? "Final approval"
+                : labels[kind]}
+            </h4>
+            <p className="decision-result">
+              {contextualLine(original, reply, statement.trim())}
+            </p>
             <div className="checklist-preview">
               <h4>Freelancer checklist</h4>
               {!diff.added.length && !diff.removed.length && (
@@ -366,9 +381,11 @@ function Reply({
                 rows={2}
                 value={reply}
                 placeholder={
-                  item.priority === "timing"
-                    ? "Enter the confirmed date or paste their reply…"
-                    : "Paste their answer…"
+                  approver
+                    ? "Name or role, e.g. my director"
+                    : item.priority === "timing"
+                      ? "Enter the confirmed date or paste their reply…"
+                      : "Paste their answer…"
                 }
                 onChange={(e) => updateReply(e.target.value)}
               />
@@ -388,7 +405,9 @@ function Reply({
                     .filter((k) => !unresolved(k))
                     .map((k) => (
                       <option key={k} value={k}>
-                        {labels[k]}
+                        {approver && k === "dependency"
+                          ? "Final approval"
+                          : labels[k]}
                       </option>
                     ))}
                 </select>

@@ -3,6 +3,7 @@ import "@fontsource-variable/source-serif-4";
 import "@fontsource-variable/source-serif-4/wght-italic.css";
 import "./globals.css";
 import "./workspace.css";
+import "./brief.css";
 export const metadata = {
   title: "BriefReady — Client brief workspace",
   description:

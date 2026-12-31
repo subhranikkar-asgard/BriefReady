@@ -9,11 +9,13 @@ import {
   Pencil,
   Check,
   MessageCircleQuestion,
+  MessagesSquare,
 } from "lucide-react";
 import { State } from "../lib/contract";
 import { deriveBrief } from "../lib/review";
 import { handoff } from "../lib/handoff";
 import { Copy, HistoryButton, Progress, Modal } from "./Controls";
+import { BriefOverview, categories, jumpTo } from "./BriefOverview";
 
 function Postmark() {
   return (
@@ -78,9 +80,11 @@ export default function Draft({ state, back, name, rename }: Props) {
     tasks,
     sections,
     questions,
+    answers,
   } = result;
   const { title, email, opening, closing, markdown } = handoff(result, name);
   const [mail, toggle] = useState(false);
+  const [answerIndex, selectAnswer] = useState(0);
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
   const outstanding = pending.length - questionItems.length;
@@ -114,6 +118,13 @@ export default function Draft({ state, back, name, rename }: Props) {
       </div>
       <div className="handoff">
         <aside className="private-rail">
+          <BriefOverview
+            sections={sections}
+            answers={answers}
+            answerIndex={answerIndex}
+            selectAnswer={selectAnswer}
+            back={back}
+          />
           <section className="card task-card">
             <div className="eyebrow">
               <ListChecks /> For you
@@ -193,20 +204,60 @@ export default function Draft({ state, back, name, rename }: Props) {
             <div className="output document-body">
               {mail && opening + "\n\n"}
               {sections.length
-                ? sections.map(([heading, rows], index) => (
-                    <Fragment key={heading}>
-                      {index > 0 && "\n\n"}
-                      <strong>{heading}</strong>
-                      {rows.map((line, i) => (
-                        <Fragment key={i}>
-                          {"\n"}
-                          <span className="doc-line">
-                            <b>•</b> {line}
-                          </span>
-                        </Fragment>
-                      ))}
-                    </Fragment>
-                  ))
+                ? sections.map(([heading, rows, ids], index) => {
+                    const { icon: Icon, color } = categories[heading];
+                    return (
+                      <Fragment key={heading}>
+                        {index > 0 && "\n\n"}
+                        <strong tabIndex={-1} id={"section-" + index}>
+                          {!mail && <Icon aria-hidden color={color} />}
+                          {heading}
+                        </strong>
+                        {rows.map((line, i) => {
+                          const linked = answers.findIndex(
+                            (a) => a.id === ids[i],
+                          );
+                          return (
+                            <Fragment key={i}>
+                              {"\n"}
+                              <span className="doc-line">
+                                <span className="line-text">
+                                  <b style={{ color }}>•</b> {line}
+                                </span>
+                                {!mail && linked >= 0 && (
+                                  <button
+                                    className="context-link"
+                                    aria-label={
+                                      "Show client answer for " + line
+                                    }
+                                    title="Show question and client reply"
+                                    onClick={() => {
+                                      selectAnswer(linked);
+                                      requestAnimationFrame(() =>
+                                        jumpTo("client-answers"),
+                                      );
+                                    }}
+                                  >
+                                    <MessagesSquare />
+                                  </button>
+                                )}
+                                {!mail && heading === "Open questions" && (
+                                  <button
+                                    className="context-link"
+                                    aria-label={"Review question " + line}
+                                    title="Review this question"
+                                    onClick={() => back(ids[i])}
+                                  >
+                                    <ArrowUpRight />
+                                  </button>
+                                )}
+                              </span>
+                            </Fragment>
+                          );
+                        })}
+                      </Fragment>
+                    );
+                  })
                 : "Your client confirmation will appear here once you approve work or add a question."}
               {mail && "\n\n" + closing}
             </div>

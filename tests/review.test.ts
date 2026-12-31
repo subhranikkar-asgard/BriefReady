@@ -64,6 +64,32 @@ test("milestones, date order, false matches and conflicts", () => {
   ])
     assert.equal(conflicts(text).length, 0);
 });
+test("school portal keeps both launch choices visible without approving either", () => {
+  for (const text of [
+    "Build a school portal. Show the term dates. The office supplies the dates. Launch on 3 May. Launch on 8 May. Maybe add fee collection later.",
+    "Build a school portal. Display the term dates on the portal. The school office will provide the term dates. Should we launch on 3 May or 8 May? We might add fee collection later.",
+    "Build a school portal. Display the term dates on the portal. The school office will provide the term dates. One proposed launch date is 3 May. The other proposed launch date is 8 May. We might add fee collection later.",
+  ]) {
+    const s = run(text);
+    const issue = s.items.find((i) => i.kind === "conflict")!;
+    assert.equal(issue.evidence.length, 2);
+    for (const e of issue.evidence)
+      assert.equal(text.slice(e.start, e.end), e.quote);
+    const reviewed = s.items.reduce<typeof initial>(
+      (state, i) =>
+        reduceReview(state, { type: "approve", id: i.id, revision: 0 }),
+      s,
+    );
+    const out = deriveBrief(reviewed);
+    assert.equal(out.tasks.length, 2);
+    assert.match(out.brief, /Client to provide\n• The (school )?office/i);
+    assert.match(out.questionText, /launch date.*3 May or 8 May/i);
+    assert.match(out.questionText, /fee collection/i);
+    assert.doesNotMatch(out.taskText, /office|May|fee collection/i);
+    assert.doesNotMatch(out.brief, /Constraints/);
+  }
+  assert.equal(conflicts("Launch between 3 May and 8 May.").length, 0);
+});
 test("non-bakery examples", () => {
   assert.deepEqual(
     prepare(

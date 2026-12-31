@@ -1,6 +1,6 @@
 import { Item, Kind, State, priorities, unresolved } from "./contract";
 import { make, span, verify } from "./verify";
-import { bareReply } from "./answers";
+import { bareReply, asksForApprover, contextualLine } from "./answers";
 export const initial: State = { items: [], sources: {}, generation: 0 };
 export function timeline(s: State, item: Item) {
   const chain = [item];
@@ -154,20 +154,55 @@ export function deriveBrief(s: State) {
   const questions = questionItems.map(
     (i) => i.question || "Could you clarify “" + i.statement + "”?",
   );
-  const approved = (kind: Kind) =>
-    s.items.filter(
-      (i) => i.kind === kind && i.status === "approved" && safe(i, s),
-    );
-  const lines = (kind: Kind) => approved(kind).map((i) => i.statement);
-  const taskItems = approved("work");
-  const tasks = taskItems.map((i) => i.statement);
+  const decisions = s.items
+    .filter((i) => i.status === "approved" && safe(i, s))
+    .map((item) => {
+      const origin = timeline(s, item)[0];
+      const reply = item.previous ? s.sources[item.evidence[0].sourceId] : "";
+      const line = reply
+        ? contextualLine(origin, reply, item.statement)
+        : item.statement;
+      const kind =
+        asksForApprover(origin) && item.kind === "dependency"
+          ? "approval"
+          : item.kind;
+      return { item, origin, reply, line, kind };
+    });
+  const answers = decisions
+    .flatMap(({ item, origin, reply, line }) =>
+      item.previous &&
+      origin.question &&
+      (origin.kind === "missing" ||
+        (origin.evidence.length > 0 &&
+          origin.evidence.length === origin.quotes.length))
+        ? [{ id: item.id, question: origin.question, reply, line }]
+        : [],
+    )
+    .reverse();
+  const group = (kind: Kind | "approval") =>
+    decisions.filter((i) => i.kind === kind);
+  function section<T extends string>(title: T, kind: Kind | "approval") {
+    const entries = group(kind);
+    return [
+      title,
+      entries.map((i) => i.line),
+      entries.map((i) => i.item.id),
+    ] as const;
+  }
+  const taskItems = group("work").map((i) => ({
+    ...i.item,
+    statement: i.line,
+  }));
+  const work = section("Agreed work", "work");
+  const tasks = work[1];
   const sections = (
     [
-      ["Agreed work", tasks],
-      ["Client to provide", lines("dependency")],
-      ["Exclusions", lines("exclusion")],
-      ["Constraints", lines("constraint")],
-      ["Open questions", questions],
+      work,
+      section("Client to provide", "dependency"),
+      section("Final approval", "approval"),
+      section("Exclusions", "exclusion"),
+      section("Constraints", "constraint"),
+      ["Open questions", questions, questionItems.map((i) => i.id)],
     ] as const
   ).filter(([, rows]) => rows.length);
   const list = (rows: string[]) => rows.map((x) => "• " + x).join("\n");
@@ -176,6 +211,7 @@ export function deriveBrief(s: State) {
     .join("\n\n");
   return {
     pending,
+    answers,
     sections,
     questionItems,
     questions,

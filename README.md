@@ -18,7 +18,9 @@ Turn one English client message into an evidence-backed brief and freelancer che
 
 **Review tools** show the share of current decisions reviewed, counting approvals and rejections once. A later answer replaces its predecessor. Reversing a recorded exclusion into work shows a scope expansion before applying it. This check works on the same decision chain. It cannot infer changes between unrelated items. Undo restores up to 20 review actions during the current session.
 
-**View brief** keeps the private freelancer checklist and decision history separate from the client confirmation. Choose **Edit title** to personalise the document, switch to **Email** for a copyable draft, or download the client brief as Markdown. No email is sent.
+**View brief** keeps the private freelancer checklist and decision history separate from the client confirmation. The animated overview counts the entries in each section. Choose a section to jump to it. The message icon beside a decision shows the original question and exact client reply. The arrow beside an open question takes you to review it.
+
+Try the school portal and reply “my director” to the final approval question. Review the suggested wording and apply it. The brief identifies the approver separately from the term dates the office supplies. Choose **Edit title** to personalise the document, switch to **Email** for a copyable draft, or download the client brief as Markdown. No email is sent.
 
 ## Development
 
@@ -46,6 +48,7 @@ node tests/smoke.mjs
 node tests/edge.mjs
 node tests/replies.mjs
 node tests/handoff.mjs
+node tests/context.mjs
 ```
 
 ## Optional model

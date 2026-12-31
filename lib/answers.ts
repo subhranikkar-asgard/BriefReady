@@ -1,5 +1,61 @@
 import type { Item, Kind } from "./contract";
 
+export function asksForApprover(item: Item) {
+  const q = item.question?.trim() ?? "";
+  return (
+    /^(?:who\b|which (?:person|individual|team|stakeholder)\b)/i.test(q) &&
+    /\b(?:final (?:approval|authority|approver|decision|say)|sign[ -]?off|signs off|approv(?:es?|er) (?:the )?(?:project|site|website|portal|launch|final \w+))\b/i.test(
+      q,
+    )
+  );
+}
+
+// A role typed in the client's voice must still make sense to a third reader.
+export function approvalDecision(item: Item, reply: string) {
+  if (!asksForApprover(item) || bareReply(reply)) return;
+  const person = reply.trim().replace(/[.!]+$/, "");
+  if (/^(?:i|me|myself|i will|i do|we|us|we will)$/i.test(person))
+    return "The client gives final approval.";
+  const role = person.match(
+    /^(?:my|our) ((?:(?:managing|executive|creative|project|school|team|finance|operations|senior) )?(?:director|manager|principal|head|lead|supervisor|boss|owner|president|chairperson|dean|CEO|CTO|CFO))(?: will)?$/i,
+  );
+  if (role) {
+    const name = /^C[ETF]O$/i.test(role[1])
+      ? role[1].toUpperCase()
+      : role[1].toLowerCase();
+    return "The client’s " + name + " gives final approval.";
+  }
+  if (
+    /\b(?:approv\w*|signs? off|authority|decision|will|can|must|should|would|has|is|cannot)\b/i.test(
+      person,
+    )
+  )
+    return;
+  if (/^[\p{L}][\p{L} .’'-]{0,64}$/u.test(person))
+    return "Final approver — " + person;
+}
+
+// Add context to a verbatim fragment in both existing drafts and new previews.
+export function contextualLine(origin: Item, reply: string, statement: string) {
+  const question = origin.question?.trim();
+  if (!question || statement.trim() !== reply.trim()) return statement;
+  const approval = approvalDecision(origin, reply);
+  if (approval) return approval;
+  const date = dateDecision(origin, reply);
+  if (date) return date;
+  if (
+    (origin.kind === "missing" ||
+      (origin.evidence.length &&
+        origin.evidence.length === origin.quotes.length)) &&
+    !scopeOptions(origin).length &&
+    !/\b(?:will|must|shall|should|provides?|approves?|signs off|launch on)\s+\S/i.test(
+      statement,
+    )
+  )
+    return question + " — " + statement;
+  return statement;
+}
+
 type Answer = "Yes" | "No" | "Later";
 // Suggest a constraint only when the question names one milestone and the
 // answer is a single date. Keep the client's date format and never infer a year.

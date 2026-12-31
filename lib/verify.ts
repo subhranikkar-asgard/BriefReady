@@ -64,7 +64,7 @@ function questionKey(i: Item) {
   return q;
 }
 function dates(text: string) {
-  const result: { event: string; date: string; s: Span }[] = [];
+  const result: { event: string; date: string; label: string; s: Span }[] = [];
   for (const c of clauses(text)) {
     const parts = Array.from(
       c.quote.matchAll(
@@ -76,19 +76,36 @@ function dates(text: string) {
         b = c.start + (parts[i + 1]?.index ?? c.quote.length);
       const s = span(text, a, b);
       const month = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*";
-      const d = s.quote.match(
-        new RegExp(
-          "\\b(?:(\\d{1,2})\\s+" +
-            month +
-            "|" +
-            month +
-            "\\s+(\\d{1,2})|(\\d{4}-\\d\\d-\\d\\d))\\b",
-          "i",
+      const options = Array.from(
+        s.quote.matchAll(
+          new RegExp(
+            "\\b(?:(\\d{1,2})\\s+" +
+              month +
+              "|" +
+              month +
+              "\\s+(\\d{1,2})|(\\d{4}-\\d\\d-\\d\\d))\\b(?:,?\\s+\\d{4}\\b)?",
+            "gi",
+          ),
         ),
       );
-      if (d)
+      // Only split explicit alternatives. A date range is a single window.
+      const choices =
+        options.length === 2 &&
+        /^\s+or\s+(?:on\s+)?$/i.test(
+          s.quote.slice(
+            options[0].index + options[0][0].length,
+            options[1].index,
+          ),
+        )
+          ? options
+          : options.slice(0, 1);
+      for (const d of choices)
         result.push({
-          s,
+          s:
+            choices.length > 1
+              ? span(text, a + d.index, a + d.index + d[0].length)
+              : s,
+          label: d[0],
           event: m[0].toLowerCase().replace("go live", "launch"),
           date: d[5] || (d[2] || d[3]).toLowerCase() + Number(d[1] || d[4]),
         });
@@ -100,8 +117,9 @@ export function conflicts(text: string) {
   const ds = dates(text);
   return [...new Set(ds.map((d) => d.event))].flatMap((event) => {
     const group = ds.filter((x) => x.event === event);
-    return new Set(group.map((d) => d.date)).size > 1
-      ? [{ event, spans: group.map((d) => d.s) }]
+    const labels = [...new Map(group.map((d) => [d.date, d.label])).values()];
+    return labels.length > 1
+      ? [{ event, spans: group.map((d) => d.s), labels }]
       : [];
   });
 }
@@ -198,13 +216,18 @@ export function make(
 }
 export function prepare(text: string, models?: Candidate[]) {
   const groups = conflicts(text);
-  const items = groups.map(({ event, spans }) =>
+  const items = groups.map(({ event, spans, labels }) =>
     make(
       {
         kind: "conflict",
         statement: "Conflicting " + event + " dates",
         topic: event,
-        question: "Which " + event + " date should we use?",
+        question:
+          "Which " +
+          event +
+          " date should we use, " +
+          new Intl.ListFormat("en", { type: "disjunction" }).format(labels) +
+          "?",
         priority: "timing",
         quotes: spans.map((s) => s.quote),
       },
@@ -240,6 +263,8 @@ export function prepare(text: string, models?: Candidate[]) {
         i.question = "Should we include " + subject + " at launch?";
       }
       const key = questionKey(i);
+      if (key === "launch-date" && groups.some((g) => g.event === "launch"))
+        continue;
       const duplicate = key
         ? items.findIndex((x) => questionKey(x) === key)
         : -1;

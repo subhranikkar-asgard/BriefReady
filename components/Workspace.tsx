@@ -49,10 +49,10 @@ const examples = [
   },
   {
     label: "School portal",
-    hint: "Resolve two conflicting launch dates.",
+    hint: "Confirm one of two possible launch dates.",
     icon: GraduationCap,
     request:
-      "Build a school portal. Show the term dates. The office supplies the dates. Launch on 3 May. Launch on 8 May. Maybe add fee collection later.",
+      "Build a school portal. Display the term dates on the portal. The school office will provide the term dates. One proposed launch date is 3 May. The other proposed launch date is 8 May. We might add fee collection later.",
   },
 ];
 function Plane() {
