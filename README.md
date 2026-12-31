@@ -26,6 +26,19 @@ Turn one English client message into an evidence-backed brief and freelancer che
 
 Try the school portal and reply “my director” to the final approval question. Review the suggested wording and apply it. The brief identifies the approver separately from the term dates the office supplies. Choose **Edit title** to personalise the document, switch to **Email** for a copyable draft, or download the client brief as Markdown. No email is sent.
 
+## Written approvals
+
+1. Open **Brief → Set up sign-off** to start with reviewed scope, or **Agreements → New agreement** to start from scratch. Check for unresolved items. Name both parties, choose your role, and enter the owner, delivery, fee and payment terms.
+2. Attach references if needed, type your name, confirm the terms and sign. Download the latest `.briefready` file and send it privately. **Copy message** copies instructions only. Attach the file separately.
+3. The recipient opens **Agreements → Open file** in a separate browser profile. They can approve or request edits in writing. Send the updated file back after every action. Take turns using the latest file to avoid conflicting versions.
+4. Once approved, either person can propose additional work or a change. Record the price difference, including zero for free changes. Only a second approval changes the agreed total. Payments happen outside BriefReady.
+
+Records and a signing key persist locally in IndexedDB. Resetting a brief leaves these records intact. Delete a local record in Agreements. Clearing browser data also removes the signing key, so keep using the same browser profile and site. A downloaded file preserves the record but cannot restore signing access.
+
+Files contain unencrypted history and attachments. Share only with the intended recipient. The first exchange establishes each browser's public key. Confirm identities and the latest version directly with your counterpart. Signatures cover the content and preceding signature, while names and times are self-reported. There is no central record or identity service.
+
+Run `node tests/agreement.mjs` with Chrome and the local server running. Set `SITE` to the local URL if the port differs from 3181.
+
 ## Development
 
 Use a recent Node.js LTS and npm. The final local audit used Node 26.13.1 and npm 12.2.3.

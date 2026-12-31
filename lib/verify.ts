@@ -65,15 +65,41 @@ export function suggestedEvidence(text: string, item: Item) {
   });
   return candidates.length === 1 ? candidates[0] : undefined;
 }
-function questionKey(i: Item) {
-  const q = i.question?.trim().toLowerCase().replace(/\s+/g, " ");
-  if (!q) return;
+// Both extraction and Project essentials must recognise the same date intent.
+// "Include ordering at launch?" is a scope decision, not a date request.
+function projectTiming(question: string) {
+  const q = question.toLowerCase().replace(/[-‐‑–—\s]+/g, " ");
   if (
-    i.kind !== "conflict" &&
-    /^(?:what(?: is|’s|'s) (?:the |your )?(?:desired |target |confirmed |exact |planned )?(?:launch|go.live) date|when (?:should we launch|do you want to (?:launch|go live)|is (?:the )?launch))\??$/.test(
+    /\b(?:review|approval|sign off|feedback|photos?|assets?|content|payment|prototype|first draft|testing|beta|kickoff)\b/.test(
       q,
     )
   )
+    return;
+  const asksTime =
+    /\b(?:when|dates?|year|deadline|time ?frame|timeline|day|month|schedule|target time|how soon|how quickly)\b/.test(
+      q,
+    );
+  if (
+    asksTime &&
+    /\b(?:launch(?:ing|ed|es)?|(?:go(?:es|ing)?|went|be) live|live date|publish(?:ing|ed)?|deployment)\b/.test(
+      q,
+    )
+  )
+    return "launch-date";
+  if (
+    asksTime &&
+    /\b(?:delivery|deliver(?:ed)?|handoff|release(?:d)?|complet(?:e|ion|ed)|finish(?:ed)?|due)\b/.test(
+      q,
+    )
+  )
+    return "delivery-date";
+  if (/\b(?:deadline|timeline|time ?frame)\b|\basap\b.*\bdate\b/.test(q))
+    return "project-date";
+}
+function questionKey(i: Item) {
+  const q = i.question?.trim().toLowerCase().replace(/\s+/g, " ");
+  if (!q) return;
+  if (i.kind !== "conflict" && projectTiming(q) === "launch-date")
     return "launch-date";
   return q;
 }
@@ -82,7 +108,7 @@ function dates(text: string) {
   for (const c of clauses(text)) {
     const parts = Array.from(
       c.quote.matchAll(
-        /\b(launch|go live|review|delivery|handoff|release|deadline)\b/gi,
+        /\b(launch(?:ing)?|go[- ]live|review|delivery|handoff|release|deadline)\b/gi,
       ),
     );
     parts.forEach((m, i) => {
@@ -120,7 +146,7 @@ function dates(text: string) {
               ? span(text, a + d.index, a + d.index + d[0].length)
               : s,
           label: d[0],
-          event: m[0].toLowerCase().replace("go live", "launch"),
+          event: m[0].toLowerCase().replace(/go[- ]live|launching/, "launch"),
           date:
             d[5] ||
             (d[2] || d[3]).toLowerCase().slice(0, 3) +
@@ -292,16 +318,20 @@ export function prepare(text: string, models?: Candidate[]) {
     }
     // Supplement only open questions. Local rules never add a commitment to AI results.
     const gaps: [RegExp, RegExp][] = [
-      [
-        /target launch date|confirmed launch date/i,
-        /launch date|timeline|go live|when should we launch/i,
-      ],
       [/style reference/i, /style|visual reference|design reference/i],
       [/menu prices/i, /pric/i],
       [/final approval/i, /approv|sign.off/i],
     ];
     for (const suggestion of prepare(text)) {
       if (!suggestion.question || items.length >= 24) continue;
+      if (questionKey(suggestion) === "launch-date") {
+        if (
+          !groups.some((g) => g.event === "launch") &&
+          !items.some((i) => i.question && projectTiming(i.question))
+        )
+          items.push(suggestion);
+        continue;
+      }
       const gap = gaps.find(([topic]) => topic.test(suggestion.question!));
       if (gap && !items.some((i) => i.question && gap[1].test(i.question)))
         items.push(suggestion);
@@ -425,8 +455,6 @@ export function prepare(text: string, models?: Candidate[]) {
 
 const budgetTerm =
   /\b(?:budget|spend(?:ing)? limit|project cost|project price range)\b/i;
-const timelineQuestion =
-  /\b(?:launch|delivery|go live|handoff|release|completion|finish|due) (?:date|year|deadline)|\b(?:deadline|timeline)\b|\bwhen\b.*\b(?:launch|deliver|delivered|go live|release|completed|due)\b|\bASAP\b.*\bdate\b/i;
 const extraScope =
   /\b(?:additional|other|more|extra) (?:requirements|features|must.haves)|anything else|nothing else|scope (?:is )?(?:complete|final|confirmed)|(?:any|other) (?:features|requirements) (?:to add|beyond)|specific project goals or features|(?:features|requirements|functionality)\b.*\bbeyond\b|any (?:other )?(?:features|requirements) (?:you|we)|(?:anything|what) else|is (?:this|that) (?:all|the full scope)/i;
 
@@ -506,7 +534,7 @@ export function checkRequirements(text: string, extracted: Item[]) {
     const clause = source.find((c) => touches(c, s));
     if (!clause) return false;
     const wording = clause.quote.replace(label, "").trim();
-    return /^(?:launch|go live|delivery|handoff|release|deadline)(?: date)?(?: is)?(?: on| by| for)?\s*[.!;]?$/i.test(
+    return /^(?:launch(?:ing)?|go[- ]live|delivery|handoff|release|deadline)(?: date)?(?: is)?(?: on| by| for)?\s*[.!;]?$/i.test(
       wording,
     );
   });
@@ -534,7 +562,7 @@ export function checkRequirements(text: string, extracted: Item[]) {
   const subject = project ? " for the " + project : "";
   const ambiguousDates = source.filter(
     (s) =>
-      /^(?:the )?(?:launch|delivery|deadline|release|handoff|completion)\b/i.test(
+      /^(?:the )?(?:launch(?:ing)?|go[- ]live|delivery|deadline|release|handoff|completion)\b/i.test(
         s.quote,
       ) &&
       /\b(?:tbd|undecided|not decided|asap|unknown|soon|to be decided)\b/i.test(
@@ -561,15 +589,11 @@ export function checkRequirements(text: string, extracted: Item[]) {
   for (const requirement of requirements) {
     const timing = requirement === "Launch or delivery";
     const budget = requirement === "Budget";
-    const pattern = timing
-      ? timelineQuestion
-      : budget
-        ? budgetTerm
-        : extraScope;
+    const pattern = budget ? budgetTerm : extraScope;
     const matches = items.filter(
       (i) =>
         i.question &&
-        pattern.test(i.question) &&
+        (timing ? projectTiming(i.question) : pattern.test(i.question)) &&
         (i.kind === "missing" ||
           (i.evidence.length && i.evidence.length === i.quotes.length)),
     );
@@ -682,7 +706,7 @@ export function checkRequirements(text: string, extracted: Item[]) {
             budget
               ? budgetTerm
               : timing
-                ? /launch|delivery|release|handoff|deadline|go live/i
+                ? /launch|delivery|release|handoff|deadline|go[- ]live/i
                 : extraScope
           ).test(i.statement),
       );

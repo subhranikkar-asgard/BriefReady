@@ -14,6 +14,7 @@ import {
 import { State } from "../lib/contract";
 import { deriveBrief } from "../lib/review";
 import { handoff } from "../lib/handoff";
+import { Agreements } from "./Agreement";
 import { Copy, HistoryButton, Progress, Modal } from "./Controls";
 import { BriefOverview, categories, jumpTo } from "./BriefOverview";
 
@@ -116,6 +117,19 @@ export default function Draft({ state, back, name, rename }: Props) {
           />
         </div>
       </div>
+      <Agreements
+        seed={{
+          project: title,
+          scope: sections
+            .filter(([heading]) => heading !== "Open questions")
+            .map(
+              ([heading, rows]) =>
+                heading + "\n" + rows.map((row) => "• " + row).join("\n"),
+            )
+            .join("\n\n"),
+          unresolved: pending.length,
+        }}
+      />
       <div className="handoff">
         <aside className="private-rail">
           <BriefOverview

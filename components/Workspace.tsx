@@ -32,6 +32,7 @@ import {
 import { Modal } from "./Controls";
 import Review from "./Review";
 import Draft from "./Draft";
+import { Agreements } from "./Agreement";
 const bakery =
   "Build a modern bakery website ASAP. Add a menu page. I’ll send the photos. Maybe add online ordering later.";
 const examples = [
@@ -352,6 +353,7 @@ export default function Workspace({ live }: { live: boolean }) {
             ))}
           </nav>
           <div className="flex items-center gap-3">
+            <Agreements />
             {(page > 0 || busy) && (
               <button className="plain" onClick={() => reset()}>
                 <RotateCcw />
@@ -646,6 +648,13 @@ export default function Workspace({ live }: { live: boolean }) {
         <p>
           Only approved decisions and open questions appear in the brief. Copy
           the task list separately.
+        </p>
+        <h3>4. Get written sign-off</h3>
+        <p>
+          Choose Set up sign-off in Brief. Add a price and terms, sign and send
+          the downloaded file. The other party can open it in Agreements, sign
+          or request edits, then send back the latest file. Reset only clears
+          your brief. Manage saved agreements separately.
         </p>
         <p className="privacy">
           <ShieldCheck />
