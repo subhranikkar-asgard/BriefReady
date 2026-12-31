@@ -1,0 +1,58 @@
+# BriefReady
+
+[Open the workspace](https://briefready-brown.vercel.app)
+
+Turn one English client message into an evidence-backed brief and freelancer checklist. Built with Next.js App Router, React, TypeScript, Tailwind CSS and Zod. The current public workspace runs local keyword and sentence rules. No model credentials are required.
+
+## Demo
+
+1. Choose **Try bakery example**, edit the message if desired and choose **Analyse request**.
+2. Approve the website and menu page. Select the photos and check that the exact client promise is highlighted before approving it as a dependency.
+3. Select the online ordering question and **Add reply**. Paste “Menu only for launch. We’ll take orders by phone.” Choose **Exclusion**. Review the proposed wording and change it if needed.
+4. Choose **Preview change**. Check the remaining questions, then **Apply change**. Open **View brief**. Online ordering is excluded. The freelancer checklist contains only the approved website and menu. Copy before leaving.
+5. Try “Launch on 3 May. Launch on 8 May.” Select each quote. Neither date is confirmed. For an independent test, try “Show our opening hours. We’ll send the photos. Maybe add booking later.”
+
+**Review manually** opens a blank review. Choose **Add item**, label it, highlight a passage and choose **Use selection**. For a conflict select two separate passages in turn. Missing details need only a question. Save, review and explicitly approve supported work. Rejecting a proposal removes it without creating an exclusion.
+
+## Development
+
+Use a recent Node.js LTS and npm. Local verification used Node 26.15.1 and npm 11.21.3.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open http://localhost:3000. No database, sign-in or .env file is needed.
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm start -- -p 3123
+```
+
+With Chrome installed, run the following in a second terminal. Both scripts default to localhost port 3123. Set SITE to the production URL to exercise the deployed local mode. Set SHOTS=1 to save screenshots under test-results.
+
+```sh
+node tests/smoke.mjs
+node tests/edge.mjs
+```
+
+## Optional model
+
+Set OPENAI_API_KEY in .env.local or a server-only Vercel environment variable and restart or redeploy. Use an authorised API project with usage limits and host rate controls before exposing a billed endpoint. The in-process limit is shared, resets after a minute and cannot coordinate across server instances. A coding subscription does not enable runtime calls.
+
+When configured, Analyse sends one request to /api/analyze. It accepts only a JSON object with text, up to 4,000 UTF-16 units and a 24 KiB body. The route requests structured output from OpenAI gpt-4.1-mini with a 15-second timeout. It checks the schema, assigns IDs and resolves quotes in the untouched original. Errors leave the input available for retry or manual review. The model path was tested with simulated transport only. Verify a genuinely new synthetic input before advertising live AI.
+
+## Privacy and limits
+
+Use fictional or redacted messages. Manual review, local analysis, replies and copying stay in the browser. The app keeps review state only in memory. Refresh or reset discards it. Review every suggestion. Rules can miss unfamiliar wording, confuse milestones, overlook multiple requests in a sentence, or accept a real quote unrelated to the statement. The reviewer chooses the effect of a reply. Check the proposed decision before applying it.
+
+- lib/contract.ts and lib/verify.ts define the shared schema, spans and local rules.
+- lib/review.ts contains the reducer, revision-checked reply transaction and shared output formatter.
+- components/Review.tsx keeps the uncommitted preview inside the dialog. Cancelling drops it.
+- tests/ contains synthetic checks. See [verification notes](VERIFICATION.md).
+
+Vercel is connected to this private GitHub repository. Pushes to main can deploy production. Restore a previously verified deployment from the Vercel project if needed, then rerun both browser scripts on the public alias.
