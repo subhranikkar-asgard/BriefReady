@@ -12,7 +12,7 @@ const serverReady = new Promise((resolve, reject) => {
   });
   server.on("exit", () => reject(Error("Test server exited")));
 });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   await serverReady;
   const page = await browser.newPage();
@@ -43,6 +43,86 @@ try {
   await page.getByText("Use local rules instead").click();
   await page.locator(".requirements").waitFor();
   assert.equal(calls, 2);
+  // A transport that ignores cancellation must not replace a newer review.
+  const stale = await browser.newPage();
+  stale.setDefaultTimeout(6000);
+  stale.on("dialog", (d) => d.accept());
+  await stale.addInitScript(() => {
+    const original = window.fetch;
+    window.fetch = async (url, opts) => {
+      if (url !== "/api/analyze") return original(url, opts);
+      const text = JSON.parse(opts.body).text;
+      const answer = () =>
+        Response.json({
+          source: "Gemini",
+          items: [
+            {
+              id: crypto.randomUUID(),
+              revision: 0,
+              status: "pending",
+              kind: "work",
+              statement: text,
+              topic: "Website",
+              question: null,
+              priority: "scope",
+              flags: [],
+              quotes: [text],
+              evidence: [
+                {
+                  sourceId: "original",
+                  start: 0,
+                  end: text.length,
+                  quote: text,
+                },
+              ],
+            },
+          ],
+        });
+      if (text === "Build a map.")
+        return new Promise((resolve) => {
+          window.finishFirst = () => resolve(answer());
+        });
+      if (!navigator.onLine) throw new TypeError("offline");
+      return answer();
+    };
+  });
+  await stale.goto("http://127.0.0.1:3124", { waitUntil: "networkidle" });
+  const press = (name) =>
+    stale.getByRole("button", { name, exact: true }).press("Enter");
+  const message = stale.locator("#message");
+  await message.fill("Build a map.");
+  await press("Analyse request");
+  await stale.waitForFunction(() => !!window.finishFirst);
+  await press("Cancel analysis");
+  await message.fill("Build a museum website.");
+  await stale.context().setOffline(true);
+  await press("Analyse request");
+  await stale.getByText(/Analysis unavailable/).waitFor();
+  assert.equal(await message.inputValue(), "Build a museum website.");
+  await stale.context().setOffline(false);
+  await press("Retry");
+  await press("Edit");
+  await stale.getByLabel("Statement").fill("Build a museum website");
+  await press("Save for review");
+  await stale.evaluate(async () => {
+    window.finishFirst();
+    await new Promise((r) =>
+      requestAnimationFrame(() => requestAnimationFrame(r)),
+    );
+  });
+  assert.equal(
+    await stale
+      .locator(".summary")
+      .filter({ hasText: /museum website/ })
+      .count(),
+    1,
+  );
+  assert.doesNotMatch(await stale.locator("main").innerText(), /Build a map/);
+  await press("View brief");
+  await stale.locator(".document-body").waitFor();
+  console.log(
+    "Cancelled late response, offline retry, keyboard edit and brief passed",
+  );
   console.log(
     "Duplicate guard, 429 with and without delay, retry and local fallback passed",
   );

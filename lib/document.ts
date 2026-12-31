@@ -1,3 +1,4 @@
+import { literal } from "./handoff";
 import type { State } from "./contract";
 import { deriveBrief } from "./review";
 import { assess } from "./analysis";
@@ -193,15 +194,28 @@ export type BriefDocument = ReturnType<typeof buildDocument>;
 export function markdown(doc: BriefDocument) {
   return (
     "# " +
-    doc.title +
+    literal(doc.title) +
     "\n\n" +
-    doc.brand +
+    literal(doc.brand) +
     " · " +
     (doc.internal ? "Private internal review" : "Client brief") +
     "\n\n" +
     doc.blocks
       .filter((b) => !b.hidden)
-      .map((b) => "## " + b.heading + "\n\n" + b.body)
+      .map(
+        (b) =>
+          "## " +
+          literal(b.heading) +
+          "\n\n" +
+          b.body
+            .split("\n")
+            .map((line) =>
+              line.startsWith("[ ] ")
+                ? "[ ] " + literal(line.slice(4))
+                : literal(line),
+            )
+            .join("\n"),
+      )
       .join("\n\n")
   );
 }

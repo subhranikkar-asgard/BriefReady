@@ -23,12 +23,14 @@ import {
   X,
   LoaderCircle,
 } from "lucide-react";
+import { requestLimit } from "../lib/contract";
 import { retrySeconds } from "../lib/retry";
 import { prepare, checkRequirements } from "../lib/verify";
 import {
   draftKey,
   emptySession,
   sessionReducer,
+  analysisItems,
   readDraft,
 } from "../lib/session";
 import { Modal } from "./Controls";
@@ -266,8 +268,8 @@ export default function Workspace({ live }: { live: boolean }) {
     requestAnimationFrame(() => input.current?.focus());
   }
   async function run(manual = false, local = false) {
-    if (!text.trim() || text.length > 4000) {
-      warn("Enter a client request between 1 and 4,000 characters.");
+    if (!text.trim() || text.length > requestLimit) {
+      warn("Enter a client request between 1 and 10,000 characters.");
       input.current?.focus();
       return;
     }
@@ -319,11 +321,19 @@ export default function Workspace({ live }: { live: boolean }) {
                 refused: "Google Gemini declined this request.",
                 timeout: "Analysis timed out.",
                 rate_limit: "Gemini request limit reached. Try again later.",
+                too_large: "Request too large. Shorten the message.",
+                invalid_input: "Check the request length and text.",
+                unavailable: "Gemini is temporarily unavailable.",
+                region: "Gemini is unavailable in this region.",
+                quota_configuration: "Gemini quota is unavailable.",
+                model_unavailable: "The configured model is unavailable.",
                 invalid_output: "Could not verify the response.",
               } as Record<string, string>
             )[data.error.code] || "AI analysis is unavailable.",
           );
-        items = data.items;
+        if (data.source && data.source !== "Gemini")
+          throw Error("Unexpected analysis source.");
+        items = analysisItems(data.items, text);
       } else items = manual ? [] : prepare(text);
       if (controller.signal.aborted) return;
       if (!manual) items = checkRequirements(text, items);
@@ -524,8 +534,8 @@ export default function Workspace({ live }: { live: boolean }) {
                   <ClipboardPaste />
                   Paste
                 </button>
-                <small className={text.length > 4000 ? "danger" : ""}>
-                  {text.length.toLocaleString("en-US")} / 4,000
+                <small className={text.length > requestLimit ? "danger" : ""}>
+                  {text.length.toLocaleString("en-US")} / 10,000
                 </small>
               </div>
             </div>
@@ -580,7 +590,7 @@ export default function Workspace({ live }: { live: boolean }) {
                   Review manually
                 </button>
                 <button
-                  disabled={busy || text.length > 4000}
+                  disabled={busy || text.length > requestLimit}
                   className="primary"
                   onClick={() => run()}
                 >
@@ -603,8 +613,8 @@ export default function Workspace({ live }: { live: boolean }) {
             <LockKeyhole />
             <span>
               {ai
-                ? "Autosaved on this device. Analyse sends this message to Gemini. Google may use it to improve products. Use redacted text."
-                : "Local analysis and autosave stay on this device. Use fictional or redacted text."}
+                ? "Autosaved on this device. Analyse sends this message to Gemini. Google may use it to improve products. Retention varies. Use redacted text. Delete local copies in Settings & data."
+                : "Local analysis stays on this device. Autosaved projects persist until cleared in Settings & data. Use redacted text."}
             </span>
           </div>
         </main>

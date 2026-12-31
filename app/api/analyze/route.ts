@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import { reserveCall, InvalidStoreConfig } from "../../../lib/providerBudget";
 import { retrySeconds } from "../../../lib/retry";
 import { z } from "zod";
 import { request, output, priorities, labelsKeys } from "../../../lib/contract";
@@ -32,12 +34,28 @@ async function read(r: Request | Response, max: number) {
   }
   return JSON.parse(raw + decoder.decode());
 }
-let start = 0,
-  count = 0;
+let active = 0;
 export async function POST(req: Request) {
+  const id = crypto.randomUUID();
+  const started = performance.now();
+  const response = await analyze(req).catch(() => fail(503, "unavailable"));
+  response.headers.set("X-Request-ID", id);
+  const outcome = response.ok
+    ? "success"
+    : (await response.clone().json()).error.code;
+  console.info(
+    JSON.stringify({
+      id,
+      outcome,
+      durationMs: Math.round(performance.now() - started),
+    }),
+  );
+  return response;
+}
+async function analyze(req: Request) {
   let text: string;
   try {
-    text = request.parse(await read(req, 24576)).text;
+    text = request.parse(await read(req, 65536)).text;
   } catch (e) {
     return e instanceof RangeError
       ? fail(413, "too_large")
@@ -45,18 +63,17 @@ export async function POST(req: Request) {
   }
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) return fail(503, "unavailable");
-  if (Date.now() - start >= 60000) {
-    start = Date.now();
-    count = 0;
-  }
-  if (++count > 10)
-    return fail(
-      429,
-      "rate_limit",
-      Math.ceil((start + 60000 - Date.now()) / 1000),
-    );
-  const signal = AbortSignal.timeout(15000);
+  if (/\s/.test(key)) return fail(503, "configuration");
+  if (active >= 4) return fail(429, "rate_limit", 2);
+  // UTF-8 bytes conservatively bound token use for ordinary text. Leave
+  // dedicated space for the structured response and system instructions.
+  const maxOutputTokens = 5200;
+  if (new TextEncoder().encode(text).length > 38000 - maxOutputTokens - 2000)
+    return fail(413, "too_large");
+  const signal = AbortSignal.any([req.signal, AbortSignal.timeout(15000)]);
+  active++;
   try {
+    signal.throwIfAborted();
     const format = [
       'Return exactly one JSON object with an "items" array containing 1 to 24 objects.',
       "Each item must contain exactly the following fields:",
@@ -91,7 +108,7 @@ export async function POST(req: Request) {
             },
             contents: [{ role: "user", parts: [{ text }] }],
             generationConfig: {
-              maxOutputTokens: 5200,
+              maxOutputTokens,
               responseMimeType: "application/json",
               responseSchema: {
                 type: "OBJECT",
@@ -125,11 +142,35 @@ export async function POST(req: Request) {
           }),
         },
       );
-    let res = await requestModel();
-    if ([502, 503, 504].includes(res.status) && !signal.aborted) {
+    let res: Response;
+    for (let attempt = 0; ; attempt++) {
+      signal.throwIfAborted();
+      let delay;
+      try {
+        delay = await reserveCall(signal);
+      } catch (error) {
+        signal.throwIfAborted();
+        return fail(
+          503,
+          error instanceof InvalidStoreConfig ? "configuration" : "unavailable",
+        );
+      }
+      if (delay) return fail(429, "rate_limit", delay);
+      signal.throwIfAborted();
+      try {
+        res = await requestModel();
+      } catch (error) {
+        if (
+          signal.aborted ||
+          (error instanceof Error && error.name === "TimeoutError")
+        )
+          throw error;
+        return fail(503, "unavailable");
+      }
+      signal.throwIfAborted();
+      if (attempt >= 2 || ![502, 503, 504].includes(res.status)) break;
       await res.body?.cancel();
-      await new Promise((resolve) => setTimeout(resolve, 350));
-      if (!req.signal.aborted) res = await requestModel();
+      await sleep(350 * 2 ** attempt, undefined, { signal });
     }
     if (res.status === 429)
       return fail(
@@ -156,6 +197,7 @@ export async function POST(req: Request) {
       return fail(503, "configuration");
     if (!res.ok) return fail(503, "unavailable");
     const result = await read(res, 98304);
+    signal.throwIfAborted();
     const candidate = result.candidates?.[0];
     if (
       result.promptFeedback?.blockReason ||
@@ -173,35 +215,22 @@ export async function POST(req: Request) {
       .map((p) => p.text)
       .join("");
     const parsed = output.safeParse(JSON.parse(json));
-    if (!parsed.success) {
-      // Only contract field names and error classes, never submitted values.
-      for (const issue of parsed.error.issues) {
-        const field = issue.path[2];
-        console.warn(
-          "Gemini validation",
-          issue.code,
-          typeof field === "string" &&
-            [
-              "kind",
-              "topic",
-              "statement",
-              "quotes",
-              "question",
-              "priority",
-            ].includes(field)
-            ? field
-            : "items",
-        );
-      }
+    if (
+      !parsed.success ||
+      !parsed.data.items.length ||
+      parsed.data.items.some((i) => i.quotes.some((q) => !text.includes(q)))
+    )
       return fail(502, "invalid_output");
-    }
     const items = prepare(text, parsed.data.items);
     if (!items.length) return fail(502, "invalid_output");
-    return Response.json({ items }, { headers });
+    return Response.json({ items, source: "Gemini" }, { headers });
   } catch (error) {
+    if (req.signal.aborted) return fail(499, "cancelled");
     return signal.aborted ||
       (error instanceof Error && error.name === "TimeoutError")
       ? fail(504, "timeout")
       : fail(502, "invalid_output");
+  } finally {
+    active--;
   }
 }
