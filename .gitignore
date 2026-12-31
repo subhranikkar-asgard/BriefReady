@@ -10,3 +10,6 @@ playwright-report/
 *.log
 
 .vercel
+
+/output/
+/tmp/

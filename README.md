@@ -33,7 +33,7 @@ npm run build
 npm start -- -p 3123
 ```
 
-With Chrome installed, run the following in a second terminal. Both scripts default to localhost port 3123. Set SITE to the production URL to exercise the deployed local mode. Set SHOTS=1 to save screenshots under test-results.
+With Chrome installed, run the following in a second terminal. Both scripts default to localhost port 3123. Use a deployment without a model key for these two local-mode scripts. Set SHOTS=1 to save screenshots under test-results.
 
 ```sh
 node tests/smoke.mjs
@@ -44,7 +44,7 @@ node tests/edge.mjs
 
 Set GEMINI_API_KEY in .env.local or a server-only Vercel environment variable and restart or redeploy. Use a free-tier project in Google AI Studio without billing enabled. Google may use free-tier prompts and outputs for product improvement. Set the key in Vercel Production and redeploy after changes. The in-process limit is shared, resets after a minute and cannot coordinate across server instances. A coding subscription does not enable runtime calls.
 
-When configured, Analyse sends one request to /api/analyze. It accepts only a JSON object with text, up to 4,000 UTF-16 units and a 24 KiB body. The route requests structured output from Google Gemini 3.1 Flash-Lite with a 15-second timeout. It checks the schema, assigns IDs and resolves quotes in the untouched original. Errors leave the input available for retry or manual review. If quota runs out, choose Use local rules instead. Run node tests/live.mjs against a configured SITE for a real synthetic check. The other browser scripts expect local mode.
+When configured, Analyse sends one request to /api/analyze. It accepts only a JSON object with text, up to 4,000 UTF-16 units and a 24 KiB body. The route requests structured output from Google Gemini 3.1 Flash-Lite with a 15-second timeout. It checks the schema, assigns IDs and resolves quotes in the untouched original. Errors leave the input available for retry or manual review. If quota runs out, choose Use local rules instead. Run node tests/live.mjs against a configured SITE for a real synthetic check. For the full live walkthrough set SITE to the public URL and run node tests/journey.mjs. It sends three synthetic requests, writes to the clipboard and saves screenshots to test-results. Run node tests/recovery.mjs with the same SITE for a simulated outage and clipboard denial.
 
 ## Privacy and limits
 
@@ -55,4 +55,12 @@ Use fictional or redacted messages. Manual review, local analysis, replies and c
 - components/Review.tsx keeps the uncommitted preview inside the dialog. Cancelling drops it.
 - tests/ contains synthetic checks. See [verification notes](VERIFICATION.md).
 
-Vercel is connected to this private GitHub repository. Pushes to main can deploy production. Restore a previously verified deployment from the Vercel project if needed, then rerun both browser scripts on the public alias.
+Vercel is connected to this public GitHub repository. Pushes to main can deploy production. Restore a previously verified deployment from the Vercel project if needed, then rerun the live walkthrough and recovery scripts on the public alias.
+
+## Working conventions and credits
+
+Use a focused branch, reproduce defects in tests, and rerun lint, typecheck, tests and build before merging. Record the revision, mode, observed failure and next action. Keep secrets, private client content and organiser forms out of Git.
+
+The project owner supplied the product checklist and configured the server credential. OpenAI Codex assisted with implementation, testing, deployment and documentation. Gemini suggests items at runtime. Reviewers approve each decision. See [release verification](VERIFICATION.md), [production screenshots](evidence/production) and [commit history](https://github.com/subhranikkar-asgard/BriefReady/commits/main). No user-study or productivity result is claimed.
+
+DM Sans and Source Serif 4 use SIL Open Font License 1.1. Lucide React includes ISC and third-party notices. See [asset notices](NOTICES.md) and each installed package for its licence.
