@@ -2,7 +2,7 @@
 
 [Open the workspace](https://briefready-brown.vercel.app)
 
-Turn one English client message into an evidence-backed brief and freelancer checklist. Built with Next.js App Router, React, TypeScript, Tailwind CSS and Zod. The current public workspace runs local keyword and sentence rules. No model credentials are required.
+Turn one English client message into an evidence-backed brief and freelancer checklist. Built with Next.js App Router, React, TypeScript, Tailwind CSS and Zod. Without a Gemini key the workspace runs local keyword and sentence rules. Manual review always works without model access.
 
 ## Demo
 
@@ -42,9 +42,9 @@ node tests/edge.mjs
 
 ## Optional model
 
-Set OPENAI_API_KEY in .env.local or a server-only Vercel environment variable and restart or redeploy. Use an authorised API project with usage limits and host rate controls before exposing a billed endpoint. The in-process limit is shared, resets after a minute and cannot coordinate across server instances. A coding subscription does not enable runtime calls.
+Set GEMINI_API_KEY in .env.local or a server-only Vercel environment variable and restart or redeploy. Use a free-tier project in Google AI Studio without billing enabled. Google may use free-tier prompts and outputs for product improvement. Set the key in Vercel Production and redeploy after changes. The in-process limit is shared, resets after a minute and cannot coordinate across server instances. A coding subscription does not enable runtime calls.
 
-When configured, Analyse sends one request to /api/analyze. It accepts only a JSON object with text, up to 4,000 UTF-16 units and a 24 KiB body. The route requests structured output from OpenAI gpt-4.1-mini with a 15-second timeout. It checks the schema, assigns IDs and resolves quotes in the untouched original. Errors leave the input available for retry or manual review. The model path was tested with simulated transport only. Verify a genuinely new synthetic input before advertising live AI.
+When configured, Analyse sends one request to /api/analyze. It accepts only a JSON object with text, up to 4,000 UTF-16 units and a 24 KiB body. The route requests structured output from Google Gemini 3.5 Flash-Lite with a 15-second timeout. It checks the schema, assigns IDs and resolves quotes in the untouched original. Errors leave the input available for retry or manual review. If quota runs out, choose Use local rules instead. Run node tests/live.mjs against a configured SITE for a real synthetic check. The other browser scripts expect local mode.
 
 ## Privacy and limits
 

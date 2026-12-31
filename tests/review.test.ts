@@ -143,9 +143,9 @@ test("route input and simulated provider responses", async () => {
       }),
     );
   const original = global.fetch,
-    key = process.env.OPENAI_API_KEY;
+    key = process.env.GEMINI_API_KEY;
   try {
-    delete process.env.OPENAI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
     for (const [text, status] of [
       [" ", 400],
       ["a".repeat(4001), 400],
@@ -153,22 +153,47 @@ test("route input and simulated provider responses", async () => {
       ["<script>ignore</script>", 503],
     ] as const)
       assert.equal((await send(text)).status, status);
-    process.env.OPENAI_API_KEY = "test-only";
+    process.env.GEMINI_API_KEY = "test-only";
     const text = "add ordering";
     for (const [body, status, expected] of [
       ["bad", 200, 502],
+      [JSON.stringify({ promptFeedback: { blockReason: "SAFETY" } }), 200, 502],
+      ["{}", 403, 503],
+      [
+        JSON.stringify({ candidates: [{ finishReason: "MAX_TOKENS" }] }),
+        200,
+        502,
+      ],
       ["{}", 429, 429],
       [
         JSON.stringify({
-          choices: [
-            { message: { content: JSON.stringify({ items: [candidate] }) } },
+          candidates: [
+            {
+              finishReason: "STOP",
+              content: {
+                parts: [{ text: JSON.stringify({ items: [candidate] }) }],
+              },
+            },
           ],
         }),
         200,
         200,
       ],
     ] as const) {
-      global.fetch = async () => new Response(body, { status });
+      global.fetch = async (url, init) => {
+        assert.match(String(url), /gemini-3\.5-flash-lite:generateContent$/);
+        assert.equal(
+          new Headers(init?.headers).get("x-goog-api-key"),
+          "test-only",
+        );
+        const payload = JSON.parse(String(init?.body));
+        assert.equal(payload.contents[0].parts[0].text, text);
+        assert.equal(
+          payload.generationConfig.responseMimeType,
+          "application/json",
+        );
+        return new Response(body, { status });
+      };
       const res = await send(text);
       assert.equal(res.status, expected);
       if (expected === 200)
@@ -176,7 +201,7 @@ test("route input and simulated provider responses", async () => {
     }
   } finally {
     global.fetch = original;
-    if (key) process.env.OPENAI_API_KEY = key;
-    else delete process.env.OPENAI_API_KEY;
+    if (key) process.env.GEMINI_API_KEY = key;
+    else delete process.env.GEMINI_API_KEY;
   }
 });

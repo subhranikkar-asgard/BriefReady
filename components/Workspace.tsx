@@ -97,7 +97,7 @@ export default function Workspace({ live }: { live: boolean }) {
     warn("");
     requestAnimationFrame(() => input.current?.focus());
   }
-  async function run(manual = false) {
+  async function run(manual = false, local = false) {
     if (!text.trim() || text.length > 4000) {
       warn("Enter a client request between 1 and 4,000 characters.");
       input.current?.focus();
@@ -109,7 +109,7 @@ export default function Workspace({ live }: { live: boolean }) {
     wait(true);
     try {
       let items;
-      if (live && !manual) {
+      if (live && !manual && !local) {
         const res = await fetch("/api/analyze", {
           method: "POST",
           body: JSON.stringify({ text }),
@@ -124,9 +124,10 @@ export default function Workspace({ live }: { live: boolean }) {
           throw Error(
             (
               {
-                refused: "OpenAI declined this request.",
+                configuration: "Gemini access is unavailable.",
+                refused: "Google Gemini declined this request.",
                 timeout: "Analysis timed out.",
-                rate_limit: "Request limit reached. Try again in a minute.",
+                rate_limit: "Gemini request limit reached. Try again later.",
                 invalid_output: "Could not verify the response.",
               } as Record<string, string>
             )[data.error.code] || "AI analysis is unavailable.",
@@ -282,14 +283,21 @@ export default function Workspace({ live }: { live: boolean }) {
               </div>
             </div>
             {error && (
-              <p className="danger" role="alert">
-                {error}
-              </p>
-            )}
+              <>
+                <p className="danger" role="alert">
+                  {error}
+                </p>{" "}
+                {live && (
+                  <button onClick={() => run(false, true)}>
+                    Use local rules instead
+                  </button>
+                )}
+              </>
+            )}{" "}
             <div className="row actions">
               <span className="mode">
                 <i />
-                {live ? "AI analysis · OpenAI" : "Local analysis · Rule-based"}
+                {live ? "AI analysis · Gemini" : "Local analysis · Rule-based"}
               </span>
               <div className="buttons">
                 <button onClick={() => run(true)}>
@@ -319,7 +327,7 @@ export default function Workspace({ live }: { live: boolean }) {
           <div className="privacy">
             <LockKeyhole />
             {live
-              ? "AI analysis sends text to OpenAI. Manual review stays in this tab."
+              ? "Gemini sends text to Google, which may use free-tier inputs to improve products. Manual review stays in this tab."
               : "Your text stays in this tab."}{" "}
             Use fictional or redacted text.
           </div>
@@ -347,7 +355,7 @@ export default function Workspace({ live }: { live: boolean }) {
         <p>
           Paste one English request or try the bakery example.{" "}
           {live
-            ? "Analyse sends your text to OpenAI."
+            ? "Analyse sends your text to Google Gemini."
             : "Analysis uses simple sentence and keyword rules in this tab. AI is offline."}{" "}
           Manual review starts with an empty list.
         </p>
