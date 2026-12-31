@@ -181,7 +181,7 @@ test("route input and simulated provider responses", async () => {
       ],
     ] as const) {
       global.fetch = async (url, init) => {
-        assert.match(String(url), /gemini-3\.5-flash-lite:generateContent$/);
+        assert.match(String(url), /gemini-3\.1-flash-lite:generateContent$/);
         assert.equal(
           new Headers(init?.headers).get("x-goog-api-key"),
           "test-only",

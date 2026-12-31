@@ -56,7 +56,7 @@ export async function POST(req: Request) {
     });
     delete schema.$schema;
     const res = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
       {
         method: "POST",
         signal,
@@ -80,6 +80,15 @@ export async function POST(req: Request) {
       },
     );
     if (res.status === 429) return fail(429, "rate_limit");
+    if (res.status === 404) return fail(503, "model_unavailable");
+    if (res.status === 400) {
+      const detail = await read(res, 16384).catch(() => null);
+      const reason = String(detail?.error?.message ?? "");
+      if (/api key|api_key/i.test(reason)) return fail(503, "configuration");
+      if (/location|region|country/i.test(reason)) return fail(503, "region");
+      if (/billing|free tier/i.test(reason)) return fail(503, "quota_configuration");
+      return fail(502, "provider_request");
+    }
     if (res.status === 403 || res.status === 401)
       return fail(503, "configuration");
     if (!res.ok) return fail(503, "unavailable");

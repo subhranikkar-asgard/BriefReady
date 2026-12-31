@@ -44,7 +44,7 @@ node tests/edge.mjs
 
 Set GEMINI_API_KEY in .env.local or a server-only Vercel environment variable and restart or redeploy. Use a free-tier project in Google AI Studio without billing enabled. Google may use free-tier prompts and outputs for product improvement. Set the key in Vercel Production and redeploy after changes. The in-process limit is shared, resets after a minute and cannot coordinate across server instances. A coding subscription does not enable runtime calls.
 
-When configured, Analyse sends one request to /api/analyze. It accepts only a JSON object with text, up to 4,000 UTF-16 units and a 24 KiB body. The route requests structured output from Google Gemini 3.5 Flash-Lite with a 15-second timeout. It checks the schema, assigns IDs and resolves quotes in the untouched original. Errors leave the input available for retry or manual review. If quota runs out, choose Use local rules instead. Run node tests/live.mjs against a configured SITE for a real synthetic check. The other browser scripts expect local mode.
+When configured, Analyse sends one request to /api/analyze. It accepts only a JSON object with text, up to 4,000 UTF-16 units and a 24 KiB body. The route requests structured output from Google Gemini 3.1 Flash-Lite with a 15-second timeout. It checks the schema, assigns IDs and resolves quotes in the untouched original. Errors leave the input available for retry or manual review. If quota runs out, choose Use local rules instead. Run node tests/live.mjs against a configured SITE for a real synthetic check. The other browser scripts expect local mode.
 
 ## Privacy and limits
 
