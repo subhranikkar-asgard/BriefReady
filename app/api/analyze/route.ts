@@ -77,6 +77,34 @@ export async function POST(req: Request) {
           generationConfig: {
             maxOutputTokens: 5200,
             responseMimeType: "application/json",
+            responseSchema: {
+              type: "OBJECT",
+              required: ["items"],
+              properties: {
+                items: {
+                  type: "ARRAY",
+                  items: {
+                    type: "OBJECT",
+                    required: [
+                      "kind",
+                      "topic",
+                      "statement",
+                      "quotes",
+                      "question",
+                      "priority",
+                    ],
+                    properties: {
+                      kind: { type: "STRING", enum: labelsKeys() },
+                      topic: { type: "STRING" },
+                      statement: { type: "STRING" },
+                      quotes: { type: "ARRAY", items: { type: "STRING" } },
+                      question: { type: "STRING", nullable: true },
+                      priority: { type: "STRING", enum: priorities },
+                    },
+                  },
+                },
+              },
+            },
           },
         }),
       },
@@ -117,7 +145,30 @@ export async function POST(req: Request) {
       .filter((p) => !p.thought)
       .map((p) => p.text)
       .join("");
-    const items = prepare(text, output.parse(JSON.parse(json)).items);
+    const parsed = output.safeParse(JSON.parse(json));
+    if (!parsed.success) {
+      // Only contract field names and error classes, never submitted values.
+      for (const issue of parsed.error.issues) {
+        const field = issue.path[2];
+        console.warn(
+          "Gemini validation",
+          issue.code,
+          typeof field === "string" &&
+            [
+              "kind",
+              "topic",
+              "statement",
+              "quotes",
+              "question",
+              "priority",
+            ].includes(field)
+            ? field
+            : "items",
+        );
+      }
+      return fail(502, "invalid_output");
+    }
+    const items = prepare(text, parsed.data.items);
     if (!items.length) return fail(502, "invalid_output");
     return Response.json({ items }, { headers });
   } catch {
