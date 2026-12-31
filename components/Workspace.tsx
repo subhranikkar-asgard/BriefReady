@@ -28,28 +28,28 @@ function Plane() {
       <defs>
         <linearGradient id="wing" x1="0" x2=".7" y2="1">
           <stop stopColor="#fff" />
-          <stop offset=".3" stopColor="#b9dcff" />
-          <stop offset=".67" stopColor="#8e88ff" />
-          <stop offset="1" stopColor="#4432ce" />
+          <stop offset=".3" stopColor="#ffd8cb" />
+          <stop offset=".67" stopColor="#fa6378" />
+          <stop offset="1" stopColor="#ab0726" />
         </linearGradient>
         <linearGradient id="fold" x1="0" x2="1" y2=".4">
-          <stop stopColor="#4b36c5" />
-          <stop offset=".42" stopColor="#6550fb" />
-          <stop offset=".75" stopColor="#93a6ff" />
-          <stop offset="1" stopColor="#ecfdff" />
+          <stop stopColor="#9c0925" />
+          <stop offset=".42" stopColor="#d9163b" />
+          <stop offset=".75" stopColor="#ff94a0" />
+          <stop offset="1" stopColor="#fff3ee" />
         </linearGradient>
         <linearGradient id="sail" x1=".3" y1="1" x2=".7" y2="0">
-          <stop stopColor="#5641e6" />
-          <stop offset=".45" stopColor="#7772ff" />
-          <stop offset=".73" stopColor="#b7b4ff" />
-          <stop offset="1" stopColor="#fcfdff" />
+          <stop stopColor="#ac0424" />
+          <stop offset=".45" stopColor="#f12f4c" />
+          <stop offset=".73" stopColor="#ff9b9c" />
+          <stop offset="1" stopColor="#fff9f6" />
         </linearGradient>
         <path id="glint" d="M0-10Q1-1 8 0Q1 1 0 10Q-1 1-8 0Q-1-1 0-10Z" />
       </defs>
       <path
         className="trail"
         d="M13 63C40 93 96 85 85 61C73 39 43 85 86 91Q105 94 134 70"
-        stroke="#7263df"
+        stroke="#ce2445"
         strokeWidth="1.9"
         strokeLinecap="round"
         strokeDasharray="4 7"
@@ -58,31 +58,31 @@ function Plane() {
         <path
           d="M99 38Q94 35 101 33L199 8Q204 7 201 14L168 90Q166 95 162 90L145 67L130 79Q127 81 127 76L128 54Z"
           fill="url(#wing)"
-          stroke="#7164ea"
+          stroke="#bc1633"
           strokeWidth="2"
         />
         <path
           d="M99 36L200 9L129 54Z"
           fill="url(#wing)"
-          stroke="#fbfcff"
+          stroke="#fff8f2"
           strokeWidth="1.6"
         />
         <path d="M129 54L200 9L140 61L129 78Z" fill="url(#fold)" />
-        <path d="M129 78L140 60L150 64Z" fill="#372490" />
+        <path d="M129 78L140 60L150 64Z" fill="#811028" />
         <path
           d="M140 60L200 10L166 91Z"
           fill="url(#sail)"
-          stroke="#ecebff"
+          stroke="#fff0e9"
           strokeWidth="1.5"
         />
         <path d="M141 60L200 10L166 91" stroke="white" strokeWidth="1.5" />
-        <path d="M166 89L195 23L165 83Z" fill="#3931b4" opacity=".4" />
+        <path d="M166 89L195 23L165 83Z" fill="#880622" opacity=".4" />
       </g>
-      <use href="#glint" transform="translate(220 58)" fill="#8971f8" />
+      <use href="#glint" transform="translate(220 58)" fill="#d32649" />
       <use
         href="#glint"
         transform="translate(235 40) scale(.55)"
-        fill="#856ff3"
+        fill="#ef6070"
       />
       <use href="#glint" transform="translate(89 19) scale(.66)" fill="#fff" />
     </svg>
