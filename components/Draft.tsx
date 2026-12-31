@@ -1,89 +1,266 @@
-import { useState } from "react";
-import { Copy as Icon, ArrowLeft, ListChecks, FileText } from "lucide-react";
+import { Fragment, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Download,
+  FileText,
+  ListChecks,
+  Mail,
+  Pencil,
+  Check,
+  MessageCircleQuestion,
+} from "lucide-react";
 import { State } from "../lib/contract";
 import { deriveBrief } from "../lib/review";
-export function Copy({ value, name }: { value: string; name: string }) {
-  const [message, set] = useState("");
+import { handoff } from "../lib/handoff";
+import { Copy, HistoryButton, Progress, Modal } from "./Controls";
+
+function Postmark() {
   return (
-    <>
-      <button
-        className={name === "brief" ? "primary" : ""}
-        disabled={!value}
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(value);
-            set("Copied");
-            setTimeout(() => set(""), 2000);
-          } catch {
-            set("Select and copy below");
-          }
-        }}
-      >
-        <Icon />
-        {message || "Copy " + name}
-      </button>
-      {message.startsWith("Select") && (
-        <textarea
-          readOnly
-          aria-label="Copy manually"
-          value={value}
-          onFocus={(e) => e.target.select()}
+    <svg
+      className="postmark"
+      viewBox="0 0 205 110"
+      fill="none"
+      stroke="currentColor"
+      aria-hidden
+    >
+      <g transform="rotate(-12 120 55)">
+        {[30, 38, 46, 54, 62, 70].map((y) => (
+          <path
+            key={y}
+            transform={"translate(0 " + y + ")"}
+            d="M 0 0 C 30 -20 55 20 93 0"
+            opacity=".55"
+          />
+        ))}
+        <circle cx="137" cy="53" r="47" strokeWidth="1.5" />
+        <circle cx="137" cy="53" r="42" strokeDasharray="2 3" />
+        <circle cx="137" cy="53" r="32" />
+        <path
+          d="M115 44 158 38 141 74 134 61 123 66 126 53Z"
+          strokeWidth="2"
+          strokeLinejoin="round"
         />
-      )}
-    </>
+        <path d="m126 53 32-15-24 23-11 5 8-11Z" fill="currentColor" />
+        <path d="M158 38 141 74 134 61Z" fill="currentColor" opacity=".27" />
+      </g>
+    </svg>
   );
 }
-export default function Draft({
-  state,
-  back,
-}: {
+
+function download(title: string, content: string) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(
+    new Blob([content], { type: "text/markdown;charset=utf-8" }),
+  );
+  link.download =
+    (title
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-|-$/g, "") || "project") + "-brief.md";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+}
+type Props = {
   state: State;
-  back: () => void;
-}) {
-  const { brief, taskText, questionText, pending } = deriveBrief(state);
+  back: (id?: string) => void;
+  name: string;
+  rename: (title: string) => void;
+};
+export default function Draft({ state, back, name, rename }: Props) {
+  const result = deriveBrief(state);
+  const {
+    brief,
+    taskText,
+    questionText,
+    pending,
+    questionItems,
+    tasks,
+    sections,
+    questions,
+  } = result;
+  const { title, email, opening, closing, markdown } = handoff(result, name);
+  const [mail, toggle] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  const outstanding = pending.length - questionItems.length;
   return (
-    <main className="workspace enter">
+    <main className="workspace delivery enter">
       <div className="row heading">
-        <h1 tabIndex={-1}>Your brief</h1>
-        <button onClick={back}>
-          <ArrowLeft />
-          Review
-        </button>
+        <h1 tabIndex={-1}>
+          Your <em>brief.</em>
+        </h1>
+        <div className="buttons">
+          <button onClick={() => back()}>
+            <ArrowLeft /> Review
+          </button>
+          <button
+            className="download"
+            onClick={() => download(title, markdown)}
+            disabled={!brief}
+            aria-label="Download Markdown"
+            title="Download client brief as Markdown"
+          >
+            <Download />
+            <span>Markdown</span>
+          </button>
+          <Copy
+            key={mail ? "email" : "brief"}
+            name={mail ? "email" : "brief"}
+            value={mail ? email : brief}
+            primary
+          />
+        </div>
       </div>
-      <p>{pending.length} pending · Copy your brief before leaving this tab.</p>
-      <div className="gridReview">
-        <section className="card">
-          <h2>
-            <ListChecks aria-hidden />
-            Freelancer checklist
-          </h2>
-          <div className="output">
-            {taskText || "Approve requested work to create tasks."}
+      <div className="handoff">
+        <aside className="private-rail">
+          <section className="card task-card">
+            <div className="eyebrow">
+              <ListChecks /> For you
+            </div>
+            <h2>Freelancer checklist</h2>
+            <div className="output task-lines">
+              {tasks.length
+                ? tasks.map((t, n) => (
+                    <Fragment key={n}>
+                      {n > 0 && "\n"}
+                      <span>
+                        <b>☐</b> {t}
+                      </span>
+                    </Fragment>
+                  ))
+                : "Approve requested work to create tasks. Client commitments and exclusions stay in the brief."}
+            </div>
+            <div className="buttons">
+              <Copy value={taskText} name="tasks" />
+            </div>
+          </section>
+          <section className="card review-status">
+            <Progress state={state} />
+            {outstanding > 0 && (
+              <p>
+                {outstanding} pending{" "}
+                {outstanding === 1 ? "item is" : "items are"} left out of this
+                brief.
+              </p>
+            )}
+            {!!pending.length && (
+              <button className="resume" onClick={() => back(pending[0].id)}>
+                Continue review <ArrowUpRight />
+              </button>
+            )}
+            <HistoryButton state={state} />
+          </section>
+        </aside>
+        <section className="card stationery">
+          <div className="paper-tools">
+            <div
+              className="format-switch"
+              role="group"
+              aria-label="Client format"
+            >
+              <button aria-pressed={!mail} onClick={() => toggle(false)}>
+                <FileText />
+                Client brief
+              </button>
+              <button
+                aria-pressed={mail}
+                disabled={!brief}
+                onClick={() => toggle(true)}
+              >
+                <Mail />
+                Email
+              </button>
+            </div>
+            <button
+              className="rename"
+              aria-label="Edit project title"
+              title="Edit project title"
+              onClick={() => {
+                setValue(title);
+                setEditing(true);
+              }}
+            >
+              <Pencil /> <span>Edit title</span>
+            </button>
           </div>
-          <Copy value={taskText} name="tasks" />
-        </section>
-        <section className="card">
-          <h2>
-            <FileText aria-hidden />
-            Client confirmation
-          </h2>
-          <div className="output">
-            {brief
-              ? brief
-                  .split(
-                    /^(Agreed work|Client to provide|Exclusions|Constraints|Open questions)$/gm,
-                  )
-                  .map((part, index) =>
-                    index % 2 ? <strong key={index}>{part}</strong> : part,
-                  )
-              : "Review the request to start your brief."}
-          </div>
-          <div className="buttons">
-            <Copy value={brief} name="brief" />
-            <Copy value={questionText} name="questions" />
+          <div className="paper" key={mail ? "letter" : "document"}>
+            <Postmark />
+            <div className="eyebrow">
+              {mail ? "Email draft" : "Client confirmation"}
+            </div>
+            <h2>{title}</h2>
+            <div className="output document-body">
+              {mail && opening + "\n\n"}
+              {sections.length
+                ? sections.map(([heading, rows], index) => (
+                    <Fragment key={heading}>
+                      {index > 0 && "\n\n"}
+                      <strong>{heading}</strong>
+                      {rows.map((line, i) => (
+                        <Fragment key={i}>
+                          {"\n"}
+                          <span className="doc-line">
+                            <b>•</b> {line}
+                          </span>
+                        </Fragment>
+                      ))}
+                    </Fragment>
+                  ))
+                : "Your client confirmation will appear here once you approve work or add a question."}
+              {mail && "\n\n" + closing}
+            </div>
+            {!!questions.length && (
+              <div className="paper-end buttons">
+                <MessageCircleQuestion aria-hidden />
+                <span>
+                  {questions.length} open{" "}
+                  {questions.length === 1 ? "question" : "questions"}
+                </span>
+                <Copy value={questionText} name="questions" />
+              </div>
+            )}
+            {!pending.length && brief && (
+              <div className="paper-end">
+                <Check />
+                Review complete
+              </div>
+            )}
           </div>
         </section>
       </div>
+      {editing && (
+        <Modal title="Project title" close={() => setEditing(false)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              rename(value.trim());
+              setEditing(false);
+            }}
+          >
+            <label>
+              Display name
+              <input
+                className="title-input"
+                value={value}
+                maxLength={74}
+                onChange={(e) => setValue(e.target.value)}
+                placeholder="Project brief"
+              />
+            </label>
+            <p>
+              Used on the document, Markdown file and email subject. Leave blank
+              to use the suggested name.
+            </p>
+            <div className="buttons">
+              <button type="button" onClick={() => setEditing(false)}>
+                Cancel
+              </button>
+              <button className="primary">Save title</button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </main>
   );
 }

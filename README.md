@@ -6,13 +6,19 @@ Turn one English client message into an evidence-backed brief and freelancer che
 
 ## Demo
 
+[Rehearse the 90-second scope change demo](DEMO.md). Open the menu beside the bakery button for a photography portfolio and a school portal. On Gemini-enabled builds, the analysis mode control switches between Gemini and local rules.
+
 1. Choose **Try bakery example**, edit the message if desired and choose **Analyse request**.
 2. Approve the website and menu page. Select the photos and check that the exact client promise is highlighted before approving it as a dependency.
-3. Select the online ordering question and **Add reply**. Paste “Menu only for launch. We’ll take orders by phone.” Choose **Exclusion**. Review the proposed wording and change it if needed.
-4. Choose **Preview change**. Check the remaining questions, then **Apply change**. Open **View brief**. Online ordering is excluded. The freelancer checklist contains only the approved website and menu. Copy before leaving.
+3. Select the online ordering question and **Add reply**. Choose **Yes** or type it. Review the editable decision “Implement online ordering at launch.” The client’s exact reply stays attached as evidence.
+4. Choose **Preview change**. Check the checklist changes and remaining questions, then **Apply change**. Open **View brief**. The checklist and agreed work should both include online ordering. **No** excludes ordering from launch. **Later** defers it to a future phase. For a detailed answer, choose **Custom reply** and select the outcome. Copy before leaving.
 5. Try “Launch on 3 May. Launch on 8 May.” Select each quote. Neither date is confirmed. For an independent test, try “Show our opening hours. We’ll send the photos. Maybe add booking later.”
 
 **Review manually** opens a blank review. Choose **Add item**, label it, highlight a passage and choose **Use selection**. For a conflict select two separate passages in turn. Missing details need only a question. Save, review and explicitly approve supported work. Rejecting a proposal removes it without creating an exclusion.
+
+**Review tools** show the share of current decisions reviewed, counting approvals and rejections once. A later answer replaces its predecessor. Reversing a recorded exclusion into work shows a scope expansion before applying it. This check works on the same decision chain. It cannot infer changes between unrelated items. Undo restores up to 20 review actions during the current session.
+
+**View brief** keeps the private freelancer checklist and decision history separate from the client confirmation. Choose **Edit title** to personalise the document, switch to **Email** for a copyable draft, or download the client brief as Markdown. No email is sent.
 
 ## Development
 
@@ -33,11 +39,13 @@ npm run build
 npm start -- -p 3123
 ```
 
-With Chrome installed, run the following in a second terminal. Both scripts default to localhost port 3123. Use a deployment without a model key for these two local-mode scripts. Set SHOTS=1 to save screenshots under test-results.
+With Chrome installed, run the following in a second terminal. These scripts default to localhost port 3123 and expect local analysis without a model key. Set SHOTS=1 to save screenshots under test-results.
 
 ```sh
 node tests/smoke.mjs
 node tests/edge.mjs
+node tests/replies.mjs
+node tests/handoff.mjs
 ```
 
 ## Optional model
@@ -48,10 +56,11 @@ When configured, Analyse sends one request to /api/analyze. It accepts only a JS
 
 ## Privacy and limits
 
-Use fictional or redacted messages. Manual review, local analysis, replies and copying stay in the browser. The app keeps review state only in memory. Refresh or reset discards it. Review every suggestion. Rules can miss unfamiliar wording, confuse milestones, overlook multiple requests in a sentence, or accept a real quote unrelated to the statement. The reviewer chooses the effect of a reply. Check the proposed decision before applying it.
+Use fictional or redacted messages. Manual review, local analysis, replies and copying stay in the browser. By default, the review lives in memory until refresh or reset. **Save in tab** opts into session storage for the original text, decisions, replies and project title. Refresh offers to restore that review. Undo history and unconfirmed edits are excluded. Disable saving or reset to erase the stored copy. Avoid saving on shared devices. Review every suggestion. Rules can miss unfamiliar wording, confuse milestones, overlook multiple requests in a sentence, or accept a real quote unrelated to the statement. The reviewer chooses the effect of a reply. Check the proposed decision before applying it.
 
 - lib/contract.ts and lib/verify.ts define the shared schema, spans and local rules.
 - lib/review.ts contains the reducer, revision-checked reply transaction and shared output formatter.
+- lib/answers.ts handles contextual decisions. lib/handoff.ts formats email and Markdown. lib/session.ts handles undo and validated recovery.
 - components/Review.tsx keeps the uncommitted preview inside the dialog. Cancelling drops it.
 - tests/ contains synthetic checks. See [verification notes](VERIFICATION.md).
 

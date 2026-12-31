@@ -7,6 +7,11 @@ import {
   CircleHelp,
   ClipboardPaste,
   Croissant,
+  ChevronDown,
+  Camera,
+  GraduationCap,
+  Save,
+  FolderOpen,
   FilePenLine,
   LockKeyhole,
   MessageSquareText,
@@ -17,11 +22,39 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import { prepare } from "../lib/verify";
-import { initial, reduceReview } from "../lib/review";
+import {
+  draftKey,
+  emptySession,
+  sessionReducer,
+  readDraft,
+} from "../lib/session";
+import { Modal } from "./Controls";
 import Review from "./Review";
 import Draft from "./Draft";
 const bakery =
   "Build a modern bakery website ASAP. Add a menu page. I’ll send the photos. Maybe add online ordering later.";
+const examples = [
+  {
+    label: "Bakery website",
+    hint: "Decide if online ordering belongs at launch.",
+    icon: Croissant,
+    request: bakery,
+  },
+  {
+    label: "Photography portfolio",
+    hint: "Separate client assets from out-of-scope work.",
+    icon: Camera,
+    request:
+      "Create a photography portfolio. Add a gallery. I’ll send the photos. No booking system. Maybe add a blog later.",
+  },
+  {
+    label: "School portal",
+    hint: "Resolve two conflicting launch dates.",
+    icon: GraduationCap,
+    request:
+      "Build a school portal. Show the term dates. The office supplies the dates. Launch on 3 May. Launch on 8 May. Maybe add fee collection later.",
+  },
+];
 function Plane() {
   return (
     <svg className="plane" aria-hidden viewBox="0 0 300 108" fill="none">
@@ -89,7 +122,91 @@ function Plane() {
   );
 }
 export default function Workspace({ live }: { live: boolean }) {
-  const [state, dispatch] = useReducer(reduceReview, initial);
+  const [{ state, undo }, dispatch] = useReducer(sessionReducer, emptySession);
+  const [name, rename] = useState("");
+  const [local, setLocal] = useState(false);
+  const [showExamples, show] = useState(false);
+  const [startId, focusReview] = useState<string>();
+  const [remember, saveTab] = useState(false);
+  const [available, offerRestore] = useState(false);
+  const [storageIssue, storageWarning] = useState("");
+  const ai = live && !local;
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(draftKey)) {
+        const frame = requestAnimationFrame(() => offerRestore(true));
+        return () => cancelAnimationFrame(frame);
+      }
+    } catch {
+      /* Storage is optional. */
+    }
+  }, []);
+  useEffect(() => {
+    if (!remember || !state.sources.original) return;
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify({ state, name }));
+    } catch {
+      try {
+        sessionStorage.removeItem(draftKey);
+      } catch {}
+      const frame = requestAnimationFrame(() => {
+        saveTab(false);
+        storageWarning(
+          "Tab storage is unavailable. Copy the brief before leaving.",
+        );
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [remember, state, name]);
+  function clearDraft() {
+    try {
+      sessionStorage.removeItem(draftKey);
+      storageWarning("");
+    } catch {
+      storageWarning(
+        "Could not clear browser storage. Close this tab to remove the saved draft.",
+      );
+    }
+    saveTab(false);
+    offerRestore(false);
+  }
+  function restore() {
+    try {
+      const saved = readDraft(sessionStorage.getItem(draftKey) || "");
+      if (text && !confirm("Replace this request with the saved review?"))
+        return;
+      dispatch({ type: "restore", state: saved.state });
+      set(saved.state.sources.original);
+      rename(saved.name);
+      offerRestore(false);
+      saveTab(true);
+      go(1);
+      warn("");
+      storageWarning("");
+    } catch {
+      storageWarning(
+        "This saved draft could not be verified. Discard it or start a new review.",
+      );
+    }
+  }
+  function chooseExample(request: string) {
+    if (
+      text &&
+      text !== request &&
+      !confirm("Replace this request with the example?")
+    )
+      return;
+    warn("");
+    set(request);
+    show(false);
+    requestAnimationFrame(() => input.current?.focus());
+  }
+  function visit(step: number, id?: string) {
+    focusReview(id);
+    go(step);
+    window.scrollTo(0, 0);
+  }
+
   const [text, set] = useState(""),
     [page, go] = useState(0),
     [error, warn] = useState(""),
@@ -121,6 +238,9 @@ export default function Workspace({ live }: { live: boolean }) {
     flight.current?.abort();
     wait(false);
     dispatch({ type: "reset" });
+    if (remember) clearDraft();
+    rename("");
+    focusReview(undefined);
     if (clear) set("");
     go(0);
     warn("");
@@ -132,13 +252,23 @@ export default function Workspace({ live }: { live: boolean }) {
       input.current?.focus();
       return;
     }
+    if (busy) return;
+    if (available) {
+      if (
+        !confirm(
+          "Starting a new review will discard the saved draft. Continue?",
+        )
+      )
+        return;
+      clearDraft();
+    }
     flight.current?.abort();
     const controller = (flight.current = new AbortController());
     warn("");
     wait(true);
     try {
       let items;
-      if (live && !manual && !local) {
+      if (ai && !manual && !local) {
         const res = await fetch("/api/analyze", {
           method: "POST",
           body: JSON.stringify({ text }),
@@ -194,7 +324,7 @@ export default function Workspace({ live }: { live: boolean }) {
                   aria-current={page === i ? "step" : undefined}
                   disabled={!page || page === i}
                   className={page === i ? "current" : page > i ? "past" : ""}
-                  onClick={() => (i ? go(i) : reset(false))}
+                  onClick={() => (i ? visit(i) : reset(false))}
                 >
                   <span>{page > i ? <Check size={15} /> : i + 1}</span>
                   {name}
@@ -219,6 +349,11 @@ export default function Workspace({ live }: { live: boolean }) {
           </div>
         </div>
       </header>
+      {storageIssue && (
+        <div className="storage-error" role="alert">
+          {storageIssue}
+        </div>
+      )}
       {!page ? (
         <main className="home enter">
           <section className="hero">
@@ -231,6 +366,15 @@ export default function Workspace({ live }: { live: boolean }) {
             </h1>
             <p>Paste a client request. Review the scope. Share your brief.</p>
           </section>
+          {available && (
+            <div className="resume-card card row">
+              <button onClick={restore} disabled={busy}>
+                <FolderOpen />
+                Restore saved review
+              </button>
+              <button onClick={clearDraft}>Discard</button>
+            </div>
+          )}
           <section
             className="card composer"
             onPointerMove={(event) => {
@@ -251,27 +395,27 @@ export default function Workspace({ live }: { live: boolean }) {
                 <MessageSquareText />
                 Client request
               </label>
-              <button
-                disabled={busy}
-                className="example"
-                onClick={() => {
-                  if (
-                    text &&
-                    text !== bakery &&
-                    !confirm("Replace this request with the bakery example?")
-                  )
-                    return;
-                  warn("");
-                  set(bakery);
-                  input.current?.focus();
-                }}
-              >
-                <Croissant />
-                Try bakery example
-                <ArrowRight size={15} />
-              </button>
+              <div className="example-group">
+                <button
+                  disabled={busy}
+                  className="example"
+                  onClick={() => chooseExample(bakery)}
+                >
+                  <Croissant />
+                  Try bakery example
+                </button>
+                <button
+                  className="example other-examples"
+                  disabled={busy}
+                  aria-label="More examples"
+                  title="More examples"
+                  onClick={() => show(true)}
+                >
+                  <ChevronDown />
+                </button>
+              </div>
             </div>
-            <div className="field">
+            <div className={busy ? "field loading" : "field"} aria-busy={busy}>
               <textarea
                 id="message"
                 readOnly={busy}
@@ -319,7 +463,7 @@ export default function Workspace({ live }: { live: boolean }) {
                 <p className="danger" role="alert">
                   {error}
                 </p>{" "}
-                {live && (
+                {ai && (
                   <button onClick={() => run(false, true)}>
                     Use local rules instead
                   </button>
@@ -327,12 +471,39 @@ export default function Workspace({ live }: { live: boolean }) {
               </>
             )}{" "}
             <div className="row actions">
-              <span className="mode">
-                <i />
-                {live ? "AI analysis · Gemini" : "Local analysis · Rule-based"}
-              </span>
+              {busy ? (
+                <button
+                  className="cancel-run"
+                  onClick={() => {
+                    flight.current?.abort();
+                    wait(false);
+                    input.current?.focus();
+                  }}
+                >
+                  <X />
+                  Cancel analysis
+                </button>
+              ) : live ? (
+                <button
+                  className="mode switch-mode"
+                  title={ai ? "Switch to local analysis" : "Switch to Gemini"}
+                  onClick={() => {
+                    setLocal(!local);
+                    warn("");
+                  }}
+                >
+                  <i />
+                  {ai ? "AI analysis · Gemini" : "Local analysis · Rule-based"}
+                  <RotateCcw />
+                </button>
+              ) : (
+                <span className="mode">
+                  <i />
+                  Local analysis · Rule-based
+                </span>
+              )}
               <div className="buttons">
-                <button onClick={() => run(true)}>
+                <button disabled={busy} onClick={() => run(true)}>
                   <FilePenLine />
                   Review manually
                 </button>
@@ -348,7 +519,7 @@ export default function Workspace({ live }: { live: boolean }) {
                   )}
                   {busy
                     ? "Analysing…"
-                    : error && live
+                    : error && ai
                       ? "Retry"
                       : "Analyse request"}
                   <ArrowRight />
@@ -359,7 +530,7 @@ export default function Workspace({ live }: { live: boolean }) {
           <div className="privacy">
             <LockKeyhole />
             <span>
-              {live
+              {ai
                 ? "Use redacted text. Google may use Gemini inputs to improve products. Manual review stays in this tab."
                 : "Your text stays in this tab. Use fictional or redacted text."}
             </span>
@@ -369,13 +540,66 @@ export default function Workspace({ live }: { live: boolean }) {
         <Review
           state={state}
           dispatch={dispatch}
+          startId={startId}
+          canUndo={undo.length > 0}
+          undo={() => {
+            dispatch({ type: "undo" });
+            return undo.at(-1)?.target;
+          }}
+          recovery={
+            <button
+              className="keep"
+              aria-pressed={remember}
+              onClick={() => {
+                if (remember) {
+                  clearDraft();
+                  return;
+                }
+                if (
+                  confirm(
+                    "Save the request, decisions and replies in this tab’s session storage? A refresh will offer to restore them. Reset or turn this off to erase the saved copy.",
+                  )
+                ) {
+                  storageWarning("");
+                  saveTab(true);
+                }
+              }}
+            >
+              {remember ? <Check /> : <Save />}
+              {remember ? "Saved in tab" : "Save in tab"}
+            </button>
+          }
           draft={() => {
             go(2);
             window.scrollTo(0, 0);
           }}
         />
       ) : (
-        <Draft state={state} back={() => go(1)} />
+        <Draft
+          state={state}
+          name={name}
+          rename={rename}
+          back={(id) => visit(1, id)}
+        />
+      )}
+      {showExamples && (
+        <Modal title="Try a client request" close={() => show(false)}>
+          <p>Pick a sample to edit and analyse.</p>
+          {examples.map(({ label, hint, icon: Icon, request }) => (
+            <button
+              key={label}
+              className="sample"
+              onClick={() => chooseExample(request)}
+            >
+              <Icon />
+              <span>
+                {label}
+                <small>{hint}</small>
+              </span>
+              <ArrowRight />
+            </button>
+          ))}
+        </Modal>
       )}
       <dialog ref={help}>
         <div className="row">
@@ -387,9 +611,9 @@ export default function Workspace({ live }: { live: boolean }) {
         <h3>1. Start with a message</h3>
         <p>
           Paste one English request or try the bakery example.{" "}
-          {live
+          {ai
             ? "Analyse sends your text to Google Gemini."
-            : "Analysis uses simple sentence and keyword rules in this tab. AI is offline."}{" "}
+            : "Analysis uses simple sentence and keyword rules in this tab. No message is sent to Gemini."}{" "}
           Manual review starts with an empty list.
         </p>
         <h3>2. Check the source</h3>
@@ -405,7 +629,8 @@ export default function Workspace({ live }: { live: boolean }) {
         </p>
         <p className="privacy">
           <ShieldCheck />
-          Copy before leaving. Refresh clears this session.
+          Use Save in tab to recover a review after refresh. Otherwise, copy
+          before leaving.
         </p>
         <button
           className="primary w-full"

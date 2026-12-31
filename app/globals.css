@@ -137,7 +137,6 @@ button:hover:enabled {
   box-shadow:
     var(--lens),
     0 5px 15px #7e343112;
-  transform: translateY(-1px);
 }
 button:active:enabled {
   transform: scale(0.98);
@@ -527,7 +526,6 @@ small,
   box-shadow:
     inset 0 1.5px 2px #ffffff80,
     0 8px 18px #c10f3759;
-  transform: translateY(-2px);
 }
 .primary:hover:before {
   transition: transform 0.67s ease;
@@ -762,6 +760,161 @@ dialog textarea {
 dialog .buttons,
 dialog blockquote {
   margin-top: 18px;
+}
+dialog:has(.reply-form) {
+  width: min(565px, 95vw);
+  background: #fffcf9fa;
+  scroll-padding-block: 16px 82px;
+}
+.reply-form h3 {
+  font-size: 19px;
+  line-height: 1.35;
+  letter-spacing: -0.4px;
+  outline: none;
+}
+.reply-form h4 {
+  font-weight: 650;
+  margin-top: 17px;
+}
+.reply-form p {
+  font-size: 15px;
+  margin: 6px 0 14px;
+}
+.reply-options {
+  display: grid;
+  gap: 7px;
+}
+.reply-options button {
+  justify-content: flex-start;
+  text-align: left;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  box-shadow: 0 2px 5px #55201c06;
+}
+.reply-options span {
+  font-size: 14px;
+  font-weight: 450;
+}
+.reply-options b {
+  min-width: 43px;
+  color: var(--accent);
+}
+.reply-options [aria-pressed="true"] {
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.reply-options svg:last-child {
+  margin-left: auto;
+  color: var(--accent);
+}
+.reply-options button:last-child {
+  color: var(--accent);
+  min-height: 36px;
+  padding: 6px 0;
+  background: none;
+  box-shadow: none;
+  border: none;
+}
+.reply-form label {
+  margin-top: 11px;
+  font-size: 14px;
+}
+.reply-form textarea {
+  font-size: 16px;
+  min-height: 0;
+  line-height: 1.4;
+  resize: vertical;
+  scroll-margin-bottom: 84px;
+}
+.reply-form .buttons {
+  position: sticky;
+  bottom: -26px;
+  justify-content: flex-end;
+  background: linear-gradient(#fffcf900, #fffcf9 15%);
+  padding: 15px 0 19px;
+  margin: 4px 0 -19px;
+}
+.reply-form .buttons button:first-child {
+  margin-right: auto;
+}
+.reply-form blockquote {
+  margin-top: 8px;
+  max-height: 22dvh;
+  overflow: auto;
+}
+.reply-form .decision-result {
+  color: #272427;
+  font-size: 17px;
+  white-space: pre-wrap;
+}
+.checklist-preview {
+  background: var(--tint);
+  padding: 14px;
+  border-radius: 14px;
+}
+.checklist-preview h4 {
+  margin: 0;
+}
+.checklist-preview p {
+  margin: 5px 0 0;
+}
+.checklist-preview b {
+  color: var(--accent);
+  margin-right: 6px;
+}
+@media (max-width: 600px) {
+  dialog:has(.reply-form) {
+    padding: 16px;
+    max-height: 94dvh;
+    border-radius: 21px;
+  }
+  .reply-form h3 {
+    margin-top: 10px;
+    font-size: 17px;
+  }
+  .reply-options button {
+    padding: 9px 11px;
+    gap: 7px;
+  }
+  .reply-options span {
+    font-size: 13px;
+  }
+  .reply-form .buttons {
+    bottom: -16px;
+    margin-bottom: -13px;
+    padding-bottom: 13px;
+    gap: 6px;
+  }
+  .reply-form .buttons button {
+    font-size: 13px;
+    padding: 10px 11px;
+  }
+  .reply-form .buttons svg {
+    display: none;
+  }
+}
+@media (max-width: 600px) and (max-height: 760px) {
+  .reply-form h3 {
+    margin-top: 4px;
+  }
+  .reply-form h3 + p {
+    font-size: 13px;
+    margin: 4px 0 8px;
+  }
+  .reply-options {
+    gap: 5px;
+  }
+  .reply-options button {
+    padding-block: 6px;
+  }
+  .reply-form label {
+    margin-top: 6px;
+  }
+  .reply-form textarea {
+    padding-block: 6px;
+    margin-top: 4px;
+  }
 }
 
 @media (max-height: 800px) and (min-width: 801px) {
@@ -1051,6 +1204,13 @@ dialog blockquote {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  button:active:enabled,
+  .primary:hover svg:last-child {
+    transform: none;
+  }
+  .primary:before {
+    display: none;
+  }
   *,
   *::before,
   *::after {

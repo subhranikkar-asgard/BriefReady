@@ -1,0 +1,54 @@
+import type { deriveBrief } from "./review";
+
+function projectName(first?: string) {
+  const subject = first?.match(
+    /^(?:build|create|design|develop|make|redesign) (?:an? |the )?([^.!?;:\n]{3,52})[.!]?$/i,
+  )?.[1];
+  return subject
+    ? subject.charAt(0).toUpperCase() + subject.slice(1)
+    : "Project brief";
+}
+
+// Keep client words as literal text even if the Markdown is opened in a rich viewer.
+const literal = (s: string) =>
+  s
+    .replace(/\s+/g, " ")
+    .trim()
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replace(/[\\\x60*_{}[\]()~|#!]/g, "\\$&");
+
+export function handoff(result: ReturnType<typeof deriveBrief>, name: string) {
+  const { brief, questions, sections, tasks } = result;
+  const title = name.trim() || projectName(tasks[0]);
+  const onlyQuestions = sections.length === 1 && questions.length > 0;
+  const intro = onlyQuestions
+    ? "Thanks for sharing your request. Could you help me clarify a few details before I put together the scope?"
+    : "Thanks for sharing the details. Here’s my understanding of the project so far.";
+  const closing = onlyQuestions
+    ? "Thanks for your help."
+    : questions.length
+      ? "Could you confirm the scope and answer the open questions so I can plan the next steps?"
+      : "Please confirm that this matches your expectations, or let me know what needs to change.";
+  const opening =
+    "Subject: " +
+    title +
+    (onlyQuestions ? " — A few questions" : " — Scope for review") +
+    "\n\nHi,\n\n" +
+    intro;
+  const email = brief ? [opening, brief, closing].join("\n\n") : "";
+  const markdown = brief
+    ? [
+        "# " + literal(title),
+        ...sections.map(
+          ([heading, rows]) =>
+            "## " +
+            heading +
+            "\n\n" +
+            rows.map((row) => "- " + literal(row)).join("\n"),
+        ),
+      ].join("\n\n") + "\n"
+    : "";
+  return { title, email, opening, closing, markdown };
+}

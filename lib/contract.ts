@@ -60,6 +60,7 @@ export type Item = Candidate & {
   evidence: Span[];
   flags: string[];
   previous?: string;
+  impact?: "Scope expansion" | "Scope reduction";
 };
 export type State = {
   items: Item[];

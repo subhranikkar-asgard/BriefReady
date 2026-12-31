@@ -1,5 +1,18 @@
 # Release verification
 
+## Local review and handoff update
+
+The updated production build was tested locally. The checks below are separate from the original 22 hackathon cases.
+
+- Lint, TypeScript, all 23 automated test groups and the Next.js production build passed.
+- In desktop Chrome, the local production build passed the smoke tests at 1360, 360 and 390 CSS pixels and the input and conflict tests at 360 pixels.
+- The short reply tests at 1440, 360 and 390 pixels verified typed and selected replies, empty decisions, exact source preservation and clipboard equality.
+- The handoff tests at 1280 and 360 pixels verified exclusion-to-work reversal, the scope warning, undo, original and subsequent replies, opt-in refresh recovery, reset, title editing, email clipboard contents, Markdown download, the alternate requests and a date reply.
+- A separate run passed the simulated outage, manual review, focus and clipboard recovery checks. The local UI also processed one real Gemini response for the synthetic bakery example through the existing deployed analysis endpoint. The typed reply “Yes” produced “Implement online ordering at launch.” in both the checklist and agreed work. This was a local UI test with the deployed endpoint, not a deployment of the new build.
+- Case 15 still needs physical phone and cellular verification. Browser widths simulate layouts only. See the [demo guide](DEMO.md) for the remaining check.
+
+## Earlier release
+
 Application commit [f431fb5](https://github.com/subhranikkar-asgard/BriefReady/commit/f431fb5bd88d5b824d6da3ab5761778a8dd4de74) · 31 December 2026 · [Public workspace](https://briefready-brown.vercel.app)
 
 ## What was run

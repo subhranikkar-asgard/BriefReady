@@ -1,6 +1,35 @@
 import { Item, Kind, State, priorities, unresolved } from "./contract";
 import { make, span, verify } from "./verify";
+import { bareReply } from "./answers";
 export const initial: State = { items: [], sources: {}, generation: 0 };
+export function timeline(s: State, item: Item) {
+  const chain = [item];
+  const seen = new Set([item.id]);
+  while (chain[0].previous) {
+    const previous = s.items.find((i) => i.id === chain[0].previous);
+    if (!previous || seen.has(previous.id)) break;
+    seen.add(previous.id);
+    chain.unshift(previous);
+  }
+  return chain;
+}
+export function scopeChange(item: Item, kind: Kind) {
+  if (item.status !== "approved") return null;
+  if (item.kind === "exclusion" && kind === "work") return "Scope expansion";
+  if (item.kind === "work" && kind === "exclusion") return "Scope reduction";
+  return null;
+}
+export function reviewProgress(s: State) {
+  const current = s.items.filter((i) => i.status !== "superseded");
+  const reviewed = current.filter((i) => i.status !== "pending").length;
+  const total = current.length;
+  return {
+    reviewed,
+    total,
+    approved: current.filter((i) => i.status === "approved").length,
+    percent: total ? Math.round((reviewed / total) * 100) : 0,
+  };
+}
 export function safe(i: Item, s: State) {
   const source = i.evidence[0]?.sourceId;
   return (
@@ -8,7 +37,12 @@ export function safe(i: Item, s: State) {
     source &&
     i.evidence.every((e) => e.sourceId === source) &&
     s.sources[source] &&
-    !verify(i, s.sources[source], i.evidence).length
+    !verify(
+      i,
+      s.sources[source],
+      i.evidence,
+      i.previous ? timeline(s, i)[0] : undefined,
+    ).length
   );
 }
 export type Change = {
@@ -43,9 +77,11 @@ export function applyDecision(s: State, c: Change) {
     c.reply,
     [span(c.reply, 0, c.reply.length, c.id)],
     c.id,
+    timeline(s, old)[0],
   );
   if (next.flags.length) return s;
   next.previous = old.id;
+  next.impact = scopeChange(old, c.kind) ?? undefined;
   next.status = "approved";
   return {
     ...s,
@@ -103,42 +139,65 @@ export function reduceReview(s: State, a: Action): State {
 }
 export function deriveBrief(s: State) {
   const pending = s.items.filter((i) => i.status === "pending");
-  const questions = pending
+  const questionItems = pending
     .filter(
       (i) =>
         (i.kind === "missing" ||
           (i.evidence.length > 0 && i.evidence.length === i.quotes.length)) &&
-        (i.question || i.flags.length),
+        (i.question || (i.flags.length && !bareReply(i.statement))),
     )
     .sort(
       (a, b) =>
         priorities.indexOf(a.priority) - priorities.indexOf(b.priority) ||
         (a.evidence[0]?.start ?? Infinity) - (b.evidence[0]?.start ?? Infinity),
-    )
-    .map((i) => i.question || "Could you clarify “" + i.statement + "”?");
-  const lines = (kind: Kind) =>
-    s.items
-      .filter((i) => i.kind === kind && i.status === "approved" && safe(i, s))
-      .map((i) => i.statement);
-  const tasks = lines("work");
-  const sections = [
-    ["Agreed work", tasks],
-    ["Client to provide", lines("dependency")],
-    ["Exclusions", lines("exclusion")],
-    ["Constraints", lines("constraint")],
-    ["Open questions", questions],
-  ] as const;
+    );
+  const questions = questionItems.map(
+    (i) => i.question || "Could you clarify “" + i.statement + "”?",
+  );
+  const approved = (kind: Kind) =>
+    s.items.filter(
+      (i) => i.kind === kind && i.status === "approved" && safe(i, s),
+    );
+  const lines = (kind: Kind) => approved(kind).map((i) => i.statement);
+  const taskItems = approved("work");
+  const tasks = taskItems.map((i) => i.statement);
+  const sections = (
+    [
+      ["Agreed work", tasks],
+      ["Client to provide", lines("dependency")],
+      ["Exclusions", lines("exclusion")],
+      ["Constraints", lines("constraint")],
+      ["Open questions", questions],
+    ] as const
+  ).filter(([, rows]) => rows.length);
   const list = (rows: string[]) => rows.map((x) => "• " + x).join("\n");
   const brief = sections
-    .filter(([, rows]) => rows.length)
     .map(([title, rows]) => title + "\n" + list(rows))
     .join("\n\n");
   return {
     pending,
+    sections,
+    questionItems,
     questions,
     tasks,
+    taskItems,
     brief,
     questionText: list(questions),
     taskText: tasks.map((x) => "☐ " + x).join("\n"),
+  };
+}
+export function checklistChanges(before: State, after: State) {
+  const prior = deriveBrief(before).taskItems;
+  const proposed = deriveBrief(after).taskItems;
+  // A reply supersedes exactly one item. Unchanged wording on that item is a no-op.
+  const same = (a: Item, b: Item) =>
+    (a.id === b.id || a.id === b.previous) && a.statement === b.statement;
+  return {
+    added: proposed
+      .filter((b) => !prior.some((a) => same(a, b)))
+      .map((i) => i.statement),
+    removed: prior
+      .filter((a) => !proposed.some((b) => same(a, b)))
+      .map((i) => i.statement),
   };
 }

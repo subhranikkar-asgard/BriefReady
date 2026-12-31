@@ -4,7 +4,7 @@ import {
   Plus,
   Check,
   ChevronDown,
-  X,
+  Undo2,
   MessageSquareReply,
   Pencil,
   Quote,
@@ -23,42 +23,24 @@ import {
   unresolved,
   Candidate,
 } from "../lib/contract";
-import { Action, applyDecision, deriveBrief, safe } from "../lib/review";
-import { make, span, tentativeSubject } from "../lib/verify";
-import { Copy } from "./Draft";
+import {
+  Action,
+  applyDecision,
+  deriveBrief,
+  safe,
+  checklistChanges,
+  timeline,
+  scopeChange,
+} from "../lib/review";
+import {
+  bareReply,
+  scopeOptions,
+  suggestion,
+  dateDecision,
+} from "../lib/answers";
+import { make, span, tentativeSubject, suggestedEvidence } from "../lib/verify";
+import { Copy, Modal, HistoryButton, Progress } from "./Controls";
 type Props = { state: State; dispatch: Dispatch<Action> };
-function Modal({
-  close,
-  title,
-  children,
-}: {
-  close: () => void;
-  title: string;
-  children: React.ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current!;
-    const opener = document.activeElement;
-    d.showModal();
-    return () => {
-      d.close();
-      if (opener instanceof HTMLButtonElement && opener.isConnected)
-        opener.focus();
-    };
-  }, []);
-  return (
-    <dialog ref={ref} onCancel={close}>
-      <div className="row">
-        <h2>{title}</h2>
-        <button aria-label="Close" onClick={close}>
-          <X />
-        </button>
-      </div>
-      {children}
-    </dialog>
-  );
-}
 function Editor({
   state,
   item,
@@ -80,6 +62,14 @@ function Editor({
     );
   const ref = useRef<HTMLTextAreaElement>(null);
   const spans = kind === "missing" ? [] : evidence;
+  const match =
+    item &&
+    source === "original" &&
+    !spans.length &&
+    kind !== "missing" &&
+    kind !== "conflict"
+      ? suggestedEvidence(text, item)
+      : undefined;
   const ok =
     value.trim() &&
     (kind === "missing" ||
@@ -137,6 +127,17 @@ function Editor({
             <Quote />
             Use selection
           </button>
+          {match && (
+            <div className="match">
+              <h3>Possible source</h3>
+              <p>Check the full sentence before using it.</p>
+              <blockquote>{match.quote}</blockquote>
+              <button onClick={() => set([match])}>
+                <Check />
+                Use this quote
+              </button>
+            </div>
+          )}
           {spans.map((e) => (
             <blockquote key={e.start}>{e.quote}</blockquote>
           ))}
@@ -178,6 +179,7 @@ function Editor({
                 text,
                 spans,
                 item?.id,
+                item?.previous ? timeline(state, item)[0] : undefined,
               ),
               previous: item?.previous,
             })
@@ -200,108 +202,231 @@ function Reply({
   apply: (a: Action, id: string) => void;
   close: () => void;
 }) {
-  const [reply, set] = useState(""),
-    [kind, choose] = useState<Kind>("unclear"),
-    [value, edit] = useState(""),
-    [preview, show] = useState(false),
-    [id] = useState(() => crypto.randomUUID());
+  const [reply, setReply] = useState("");
+  const [customKind, choose] = useState<Kind>();
+  const [edited, edit] = useState<string | null>(null);
+  const [preview, show] = useState(false);
+  const [id] = useState(() => crypto.randomUUID());
+  const input = useRef<HTMLTextAreaElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const original = timeline(state, item)[0];
+  const options = scopeOptions(
+    item.previous && item.status === "approved" ? original : item,
+  );
+  const revisiting = !!options.length && original !== item;
+  const answer = suggestion(options, reply);
+  const date = dateDecision(item, reply);
+  const kind = answer?.kind ?? customKind ?? (date ? "constraint" : "unclear");
   const subject = item.evidence
     .map((e) => tentativeSubject(e.quote))
     .find(Boolean);
+  const fullReply = reply.trim();
+  const exclusion =
+    kind === "exclusion" &&
+    item.kind === "unclear" &&
+    subject &&
+    /\bonly\b/i.test(fullReply);
+  const suggested =
+    answer?.statement ??
+    (kind === "constraint" ? date : undefined) ??
+    (bareReply(fullReply)
+      ? ""
+      : exclusion
+        ? subject.charAt(0).toUpperCase() +
+          subject.slice(1) +
+          " excluded" +
+          (/\blaunch\b/i.test(fullReply) ? " at launch" : "") +
+          ". " +
+          fullReply
+        : fullReply);
+  const statement = edited ?? suggested;
   const change = {
     target: item.id,
     revision: item.revision,
     kind,
     reply,
-    statement:
-      value ||
-      (kind === "exclusion" &&
-      /\bonly\b/i.test(reply) &&
-      item.kind === "unclear" &&
-      subject
-        ? subject.charAt(0).toUpperCase() +
-          subject.slice(1) +
-          " excluded" +
-          (/\blaunch\b/i.test(reply) ? " at launch" : "") +
-          ". " +
-          reply
-        : reply),
+    statement,
     id,
   };
   const next = applyDecision(state, change);
+  const impact = scopeChange(item, kind);
+  const diff = preview ? checklistChanges(state, next) : null;
+  function updateReply(text: string) {
+    if (answer || suggestion(options, text) || !text.trim()) choose(undefined);
+    setReply(text);
+    edit(null);
+  }
+  function switchView(open: boolean) {
+    show(open);
+    requestAnimationFrame(() => {
+      heading.current?.focus({ preventScroll: true });
+      heading.current?.closest("dialog")?.scrollTo(0, 0);
+    });
+  }
+  const issue = !fullReply
+    ? ""
+    : bareReply(reply) && !answer
+      ? "A short reply can’t settle this question. Ask for a specific answer."
+      : kind === "unclear"
+        ? ""
+        : bareReply(statement)
+          ? "Write a decision that describes the outcome."
+          : next === state
+            ? "Check the decision against the reply. Vague or conflicting answers stay open."
+            : "";
   return (
     <Modal title={preview ? "Confirm change" : "Client reply"} close={close}>
-      <h3>{preview ? "Before" : "Responding to"}</h3>
-      {item.question || item.statement}
-      {preview ? (
-        <>
-          <blockquote>{reply}</blockquote>
-          <h3>After · {labels[kind]}</h3>
-          <p>{change.statement}</p>
-          <h3>Still open</h3>
-          <p className="whitespace-pre-wrap">
-            {deriveBrief(next).questionText || "No remaining questions."}
+      <div className="reply-form">
+        <h3 ref={heading} tabIndex={-1}>
+          {revisiting ? original.question : item.question || item.statement}
+        </h3>
+        {revisiting && (
+          <p className="previous-answer">
+            <b>Current decision</b> {item.statement}
           </p>
-        </>
-      ) : (
-        <>
-          <label>
-            Exact client reply
-            <textarea
-              placeholder="Paste their answer…"
-              value={reply}
-              onChange={(e) => set(e.target.value)}
-            />
-          </label>
-          <label>
-            What changes?
-            <select
-              value={kind}
-              onChange={(e) => choose(e.target.value as Kind)}
-            >
-              <option value="unclear">Still unclear</option>
-              {labelsKeys()
-                .filter((k) => !unresolved(k))
-                .map((k) => (
-                  <option key={k} value={k}>
-                    {labels[k]}
-                  </option>
-                ))}
-            </select>
-          </label>
-          {kind !== "unclear" && (
+        )}
+        {preview && diff ? (
+          <>
+            {impact && (
+              <div className="impact" role="status">
+                <strong>{impact}</strong>
+                <p>
+                  {kind === "work"
+                    ? "Previously excluded work will enter your checklist. Confirm the budget and timeline with your client."
+                    : "This removes an approved task from the checklist."}
+                </p>
+              </div>
+            )}
+            <h4>Exact client reply</h4>
+            <blockquote>{reply}</blockquote>
+            <h4>After · {labels[kind]}</h4>
+            <p className="decision-result">{statement.trim()}</p>
+            <div className="checklist-preview">
+              <h4>Freelancer checklist</h4>
+              {!diff.added.length && !diff.removed.length && (
+                <p>No checklist change</p>
+              )}
+              {diff.removed.map((line, i) => (
+                <p key={i}>
+                  <b>Removed</b> {line}
+                </p>
+              ))}
+              {diff.added.map((line, i) => (
+                <p key={i}>
+                  <b>Added</b> {line}
+                </p>
+              ))}
+            </div>
+            <h4>Still open</h4>
+            <p className="whitespace-pre-wrap">
+              {deriveBrief(next).questionText || "No remaining questions."}
+            </p>
+          </>
+        ) : (
+          <>
+            {options.length > 0 && (
+              <>
+                <p>
+                  Choose the answer the client gave or enter their exact words.
+                </p>
+                <div
+                  className="reply-options"
+                  role="group"
+                  aria-label="Client answer"
+                >
+                  {options.map((o) => (
+                    <button
+                      key={o.reply}
+                      aria-pressed={answer?.reply === o.reply}
+                      onClick={() => {
+                        if (answer?.reply !== o.reply) updateReply(o.reply);
+                      }}
+                    >
+                      <b>{o.reply}</b>
+                      <span>{o.statement}</span>
+                      {answer?.reply === o.reply && <Check aria-hidden />}
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => {
+                      if (answer) updateReply("");
+                      input.current?.focus();
+                    }}
+                  >
+                    <Pencil aria-hidden />
+                    Custom reply
+                  </button>
+                </div>
+              </>
+            )}
             <label>
-              Decision for the brief
+              Exact client reply
               <textarea
+                ref={input}
+                rows={2}
+                value={reply}
                 placeholder={
-                  change.statement || "Summarise only what the reply confirms"
+                  item.priority === "timing"
+                    ? "Enter the confirmed date or paste their reply…"
+                    : "Paste their answer…"
                 }
-                value={value}
-                onChange={(e) => edit(e.target.value)}
+                onChange={(e) => updateReply(e.target.value)}
               />
             </label>
-          )}
-          {next === state && reply && (
-            <p className="danger">
-              This stays open. Choose a supported outcome and provide a
-              definitive reply.
-            </p>
-          )}
-        </>
-      )}
-      <div className="buttons">
-        <button onClick={close}>Cancel</button>
-        {preview && <button onClick={() => show(false)}>Edit</button>}
-        <button
-          className="primary"
-          disabled={next === state}
-          onClick={() =>
-            preview ? apply({ type: "apply", change }, id) : show(true)
-          }
-        >
-          {preview ? "Apply change" : "Preview change"}
-          <ArrowRight />
-        </button>
+            {!answer && (!options.length || fullReply) && (
+              <label>
+                What changes?
+                <select
+                  value={kind}
+                  onChange={(e) => {
+                    choose(e.target.value as Kind);
+                    edit(null);
+                  }}
+                >
+                  <option value="unclear">Still unclear</option>
+                  {labelsKeys()
+                    .filter((k) => !unresolved(k))
+                    .map((k) => (
+                      <option key={k} value={k}>
+                        {labels[k]}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+            {kind !== "unclear" && (
+              <label>
+                Decision for the brief
+                <textarea
+                  rows={2}
+                  value={statement}
+                  required
+                  placeholder="Describe the agreed outcome…"
+                  onChange={(e) => edit(e.target.value)}
+                />
+              </label>
+            )}
+            {issue && (
+              <p className="danger" role="status">
+                {issue}
+              </p>
+            )}
+          </>
+        )}
+        <div className="buttons">
+          <button onClick={close}>Cancel</button>
+          {preview && <button onClick={() => switchView(false)}>Edit</button>}
+          <button
+            className="primary"
+            disabled={next === state}
+            onClick={() =>
+              preview ? apply({ type: "apply", change }, id) : switchView(true)
+            }
+          >
+            {preview ? "Apply change" : "Preview change"}
+            <ArrowRight />
+          </button>
+        </div>
       </div>
     </Modal>
   );
@@ -310,10 +435,21 @@ export default function Review({
   state,
   dispatch,
   draft,
-}: Props & { draft: () => void }) {
-  const { pending, questions, questionText } = deriveBrief(state);
+  startId,
+  undo,
+  canUndo,
+  recovery,
+}: Props & {
+  draft: () => void;
+  startId?: string;
+  undo: () => string | undefined;
+  canUndo: boolean;
+  recovery: React.ReactNode;
+}) {
+  const { pending, questions, questionItems, questionText } =
+    deriveBrief(state);
   const approved = state.items.filter((i) => i.status === "approved");
-  const [id, pick] = useState(pending[0]?.id || approved[0]?.id),
+  const [id, pick] = useState(startId || pending[0]?.id || approved[0]?.id),
     [index, highlight] = useState(0),
     [mode, open] = useState(""),
     [more, expand] = useState(false);
@@ -327,6 +463,23 @@ export default function Review({
       p.scrollTop = mark.current.offsetTop - p.clientHeight / 3;
     }
   }, [current]);
+  function reveal(id: string) {
+    select(id);
+    requestAnimationFrame(() => {
+      const card =
+        document.querySelector<HTMLButtonElement>(".selected .summary");
+      card?.focus({ preventScroll: true });
+      card?.scrollIntoView({ block: "center" });
+    });
+  }
+  useEffect(() => {
+    if (startId)
+      requestAnimationFrame(() =>
+        document
+          .querySelector(".selected")
+          ?.scrollIntoView({ block: "center" }),
+      );
+  }, [startId]);
   function select(id: string) {
     pick(id);
     highlight(0);
@@ -371,14 +524,24 @@ export default function Review({
                 <strong>Client reply</strong>
               </>
             )}
-            {i.evidence.map((e, j) => (
-              <button key={j} className="evidence" onClick={() => highlight(j)}>
-                <Quote />
-                {e.quote}
-              </button>
-            ))}
+            <div className={i.kind === "conflict" ? "conflict-pair" : ""}>
+              {i.evidence.map((e, j) => (
+                <button
+                  key={j}
+                  className="evidence"
+                  onClick={() => highlight(j)}
+                >
+                  <Quote />
+                  {e.quote}
+                </button>
+              ))}
+            </div>
             {i.flags.length > 0 && (
-              <p className="danger">{i.flags.join(" ")}</p>
+              <p className="danger">
+                {!i.evidence.length && i.kind !== "missing"
+                  ? "Source not verified. Choose Edit to check the original wording."
+                  : i.flags.join(" ")}
+              </p>
             )}
             <div className="buttons">
               {i.status === "pending" && (
@@ -418,7 +581,11 @@ export default function Review({
                 Edit
               </button>
               <button
-                className={i.flags.length ? "primary" : ""}
+                className={
+                  i.flags.length && (i.evidence.length || i.kind === "missing")
+                    ? "primary"
+                    : ""
+                }
                 onClick={() => open("reply")}
               >
                 <MessageSquareReply />
@@ -431,13 +598,33 @@ export default function Review({
     );
   }
   return (
-    <main className="workspace enter">
+    <main className="workspace reviewing enter">
       <div className="row heading">
-        <h1 tabIndex={-1}>Review scope</h1>
+        <h1 tabIndex={-1}>
+          Review <em>scope.</em>
+        </h1>
         <button className="primary" onClick={draft}>
           View brief
           <ArrowRight />
         </button>
+      </div>
+      <div className="card review-strip">
+        <Progress state={state} />
+        <div className="buttons">
+          {recovery}
+          <HistoryButton state={state} />
+          <button
+            disabled={!canUndo}
+            onClick={() => {
+              const target = undo();
+              if (target) reveal(target);
+              else select("");
+            }}
+          >
+            <Undo2 />
+            Undo
+          </button>
+        </div>
       </div>
       <div className="gridReview">
         <div className="left">
@@ -465,7 +652,14 @@ export default function Review({
                 Open questions · {questions.length}
               </h2>
               {questions.slice(0, more ? undefined : 3).map((q, j) => (
-                <p key={j}>{q}</p>
+                <button
+                  className="question-link"
+                  key={j}
+                  onClick={() => reveal(questionItems[j].id)}
+                >
+                  {q}
+                  <ArrowRight />
+                </button>
               ))}
               <div className="buttons">
                 {questions.length > 3 && (

@@ -1,4 +1,5 @@
 import { Candidate, Item, Span, Kind, unresolved } from "./contract";
+import { bareReply, shortDecisionError } from "./answers";
 export const tentative =
   /\b(maybe|might|possibly|perhaps|later|if|unless|could|i guess|after approval|depending|tbd|unsure|not sure|let.s see|probably|potentially|undecided|optional|not decided|i don.t know)\b|\?/i;
 const negative =
@@ -28,6 +29,39 @@ export function clauses(text: string) {
       m.index! + m[0].trimEnd().length,
     ),
   ).filter((s) => s.quote.trim());
+}
+// Show the whole clause to the reviewer. Never attach a fuzzy match as evidence.
+export function suggestedEvidence(text: string, item: Item) {
+  if (
+    item.evidence.length ||
+    item.quotes.length !== 1 ||
+    item.kind === "conflict"
+  )
+    return;
+  const quote = item.quotes[0];
+  if (text.includes(quote)) return;
+  const words = (line: string) =>
+    new Set(line.toLowerCase().match(/[\p{L}\p{N}]+/gu));
+  const wanted = words(quote);
+  if (wanted.size < 3) return;
+  const candidates = clauses(text).filter((s) => {
+    const found = words(s.quote);
+    const overlap = [...wanted].filter((w) => found.has(w)).length;
+    return overlap >= 3 && overlap / Math.max(wanted.size, found.size) >= 0.72;
+  });
+  return candidates.length === 1 ? candidates[0] : undefined;
+}
+function questionKey(i: Item) {
+  const q = i.question?.trim().toLowerCase().replace(/\s+/g, " ");
+  if (!q) return;
+  if (
+    i.kind !== "conflict" &&
+    /^(?:what(?: is|’s|'s) (?:the |your )?(?:desired |target |confirmed |exact |planned )?(?:launch|go.live) date|when (?:should we launch|do you want to (?:launch|go live)|is (?:the )?launch))\??$/.test(
+      q,
+    )
+  )
+    return "launch-date";
+  return q;
 }
 function dates(text: string) {
   const result: { event: string; date: string; s: Span }[] = [];
@@ -80,7 +114,12 @@ export function tentativeSubject(quote: string) {
       /^(?:maybe |perhaps |we might )(?:add|include|offer) ([^.!?]+?)(?: later)?[.!?]?$/i,
     )?.[1];
 }
-export function verify(c: Candidate, text: string, evidence: Span[]) {
+export function verify(
+  c: Candidate,
+  text: string,
+  evidence: Span[],
+  previous?: Item,
+) {
   if (c.kind === "missing") return ["Ask the client for this detail."];
   if (
     !evidence.length ||
@@ -96,6 +135,14 @@ export function verify(c: Candidate, text: string, evidence: Span[]) {
   )
     return ["Select a unique supporting passage from the source."];
   if (unresolved(c.kind)) return ["Needs a client reply."];
+  if (bareReply(c.statement))
+    return ["Describe the decision in a full sentence."];
+  if (bareReply(text)) {
+    if (tentative.test(c.statement))
+      return ["The decision is still uncertain."];
+    const reason = shortDecisionError(previous, text, c.kind, c.statement);
+    return reason ? [reason] : [];
+  }
   const context = clauses(text)
     .filter((s) => evidence.some((e) => touches(e, s)))
     .map((s) => s.quote)
@@ -132,6 +179,7 @@ export function make(
   text: string,
   evidence?: Span[],
   id: string = crypto.randomUUID(),
+  previous?: Item,
 ): Item {
   const spans =
     evidence ??
@@ -143,7 +191,7 @@ export function make(
     ...c,
     id,
     evidence: spans,
-    flags: verify(c, text, spans),
+    flags: verify(c, text, spans, previous),
     status: "pending",
     revision: 0,
   };
@@ -191,14 +239,19 @@ export function prepare(text: string, models?: Candidate[]) {
         i.priority = "scope";
         i.question = "Should we include " + subject + " at launch?";
       }
-      if (!i.question || !items.some((x) => x.question === i.question))
-        items.push(i);
+      const key = questionKey(i);
+      const duplicate = key
+        ? items.findIndex((x) => questionKey(x) === key)
+        : -1;
+      if (duplicate < 0) items.push(i);
+      else if (i.evidence.length && !items[duplicate].evidence.length)
+        items[duplicate] = i;
     }
     // Supplement only open questions. Local rules never add a commitment to AI results.
     const gaps: [RegExp, RegExp][] = [
       [
         /target launch date|confirmed launch date/i,
-        /launch date|timeline|deadline|go live|exact date/i,
+        /launch date|timeline|go live|when should we launch/i,
       ],
       [/style reference/i, /style|visual reference|design reference/i],
       [/menu prices/i, /pric/i],
@@ -242,13 +295,20 @@ export function prepare(text: string, models?: Candidate[]) {
         .replace(/ if .*/i, "")
         .replace(/ (later|after approval|if .*)[.!?]?$/i, "")
         .replace(/[.!?]$/, "");
-      const timing = /launch date|deadline/i.test(q);
+      const timing = q.match(
+        /\b(launch|review|delivery|handoff|release) date\b|\bdeadline\b/i,
+      );
+      const milestone = timing?.[1]?.toLowerCase();
       add(
         "unclear",
         subject,
         timing
-          ? "What is the confirmed launch date?"
-          : "Should we include " + subject + " at launch?",
+          ? milestone
+            ? "What is the confirmed " + milestone + " date?"
+            : "What is the confirmed deadline?"
+          : q.endsWith("?")
+            ? q
+            : "Should we include " + subject + " at launch?",
         timing ? "timing" : "scope",
       );
     } else if (duty.test(q))
@@ -301,5 +361,12 @@ export function prepare(text: string, models?: Candidate[]) {
     missing("Menu prices", "Who will provide the menu prices?", "dependency");
   if (items.length && !/approv/i.test(text))
     missing("Final approval", "Who gives final approval?", "other");
-  return items;
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = questionKey(item);
+    if (!key) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
