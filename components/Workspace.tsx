@@ -1,5 +1,7 @@
 "use client";
 import { useState, useEffect, useRef, useReducer } from "react";
+import Studio from "./Studio";
+import { useProjects } from "./useProjects";
 import {
   ArrowRight,
   Check,
@@ -124,7 +126,10 @@ function Plane() {
   );
 }
 export default function Workspace({ live }: { live: boolean }) {
-  const [{ state, undo }, dispatch] = useReducer(sessionReducer, emptySession);
+  const [{ state, undo, redo }, dispatch] = useReducer(
+    sessionReducer,
+    emptySession,
+  );
   const [name, rename] = useState("");
   const [local, setLocal] = useState(false);
   const [showExamples, show] = useState(false);
@@ -177,6 +182,7 @@ export default function Workspace({ live }: { live: boolean }) {
       const saved = readDraft(sessionStorage.getItem(draftKey) || "");
       if (text && !confirm("Replace this request with the saved review?"))
         return;
+      db.detach();
       dispatch({ type: "restore", state: saved.state });
       set(saved.state.sources.original);
       rename(saved.name);
@@ -213,18 +219,23 @@ export default function Workspace({ live }: { live: boolean }) {
     [page, go] = useState(0),
     [error, warn] = useState(""),
     [busy, wait] = useState(false);
+  const inputReview = useRef<HTMLDialogElement>(null);
   const help = useRef<HTMLDialogElement>(null),
     input = useRef<HTMLTextAreaElement>(null),
     flight = useRef<AbortController | null>(null);
-  useEffect(() => {
-    if (!text) return;
-    function leave(e: BeforeUnloadEvent) {
-      e.preventDefault();
-      e.returnValue = true;
-    }
-    window.addEventListener("beforeunload", leave);
-    return () => window.removeEventListener("beforeunload", leave);
-  }, [text]);
+  const db = useProjects({ state, text, name }, (value) => {
+    flight.current?.abort();
+    flight.current = null;
+    wait(false);
+    if (remember) saveTab(false);
+    offerRestore(false);
+    dispatch({ type: "restore", state: value.state });
+    set(value.text);
+    rename(value.name);
+    focusReview(undefined);
+    warn("");
+    go(value.state.sources.original ? 1 : 0);
+  });
   useEffect(() => {
     if (page)
       document
@@ -234,12 +245,17 @@ export default function Workspace({ live }: { live: boolean }) {
   function reset(clear = true) {
     if (
       (page || text) &&
-      !confirm("Discard this review and its decisions? Copy your brief first.")
+      !confirm(
+        db.dirty
+          ? "Leave this project and discard unsaved edits?"
+          : "Start a new draft? The saved project stays in Projects.",
+      )
     )
       return;
     flight.current?.abort();
     flight.current = null;
     wait(false);
+    db.detach();
     dispatch({ type: "reset" });
     if (remember) clearDraft();
     rename("");
@@ -311,7 +327,13 @@ export default function Workspace({ live }: { live: boolean }) {
       } else items = manual ? [] : prepare(text);
       if (controller.signal.aborted) return;
       if (!manual) items = checkRequirements(text, items);
-      dispatch({ type: "load", text, items, generation: state.generation });
+      dispatch({
+        type: "load",
+        text,
+        items,
+        generation: state.generation,
+        mode: manual ? "Manual" : ai && !local ? "Gemini" : "Rules",
+      });
       go(1);
       window.scrollTo(0, 0);
     } catch (e) {
@@ -344,7 +366,9 @@ export default function Workspace({ live }: { live: boolean }) {
                   aria-current={page === i ? "step" : undefined}
                   disabled={!page || page === i}
                   className={page === i ? "current" : page > i ? "past" : ""}
-                  onClick={() => (i ? visit(i) : reset(false))}
+                  onClick={() =>
+                    i ? visit(i) : inputReview.current?.showModal()
+                  }
                 >
                   <span>{page > i ? <Check size={15} /> : i + 1}</span>
                   {name}
@@ -370,6 +394,32 @@ export default function Workspace({ live }: { live: boolean }) {
           </div>
         </div>
       </header>
+      <Studio
+        db={db}
+        state={state}
+        name={name}
+        busy={busy}
+        open={(id) => visit(1, id)}
+        send={dispatch}
+        canUndo={!!undo.length}
+        canRedo={!!redo?.length}
+      />
+      {!page && name && <div className="project-label">{name}</div>}
+      {!page && name === "Sample · Restaurant" && (
+        <div className="project-label">
+          1 · Analyse this sample. 2 · Select the payment conflict and add “Take
+          deposits at the restaurant. No online payments.” 3 · Preview and
+          apply, then view the brief.
+        </div>
+      )}
+      {busy && (
+        <div role="status" className="project-label">
+          {ai
+            ? "Waiting for Gemini. Cancel to keep editing."
+            : "Checking the request locally."}
+          <div className="skeleton" />
+        </div>
+      )}
       {storageIssue && (
         <div className="storage-error" role="alert">
           {storageIssue}
@@ -553,13 +603,29 @@ export default function Workspace({ live }: { live: boolean }) {
             <LockKeyhole />
             <span>
               {ai
-                ? "Use redacted text. Google may use Gemini inputs to improve products. Manual review stays in this tab."
-                : "Your text stays in this tab. Use fictional or redacted text."}
+                ? "Autosaved on this device. Analyse sends this message to Gemini. Google may use it to improve products. Use redacted text."
+                : "Local analysis and autosave stay on this device. Use fictional or redacted text."}
             </span>
           </div>
         </main>
       ) : page === 1 ? (
         <Review
+          key={
+            db.base?.id && startId
+              ? db.base.id + startId
+              : state.sources.original
+          }
+          partial={(id, value) =>
+            dispatch({
+              type: "annotate",
+              patch: {
+                details: {
+                  ...state.details,
+                  [id]: { ...state.details?.[id], partial: value },
+                },
+              },
+            })
+          }
           state={state}
           dispatch={dispatch}
           startId={startId}
@@ -623,6 +689,26 @@ export default function Workspace({ live }: { live: boolean }) {
           ))}
         </Modal>
       )}
+      <dialog ref={inputReview} aria-label="Original request">
+        <h2>Original request</h2>
+        <p className="whitespace-pre-wrap">{text}</p>
+        <div className="buttons">
+          <button
+            onClick={() => {
+              inputReview.current?.close();
+              reset(false);
+            }}
+          >
+            Edit as a new project
+          </button>
+          <button
+            className="primary"
+            onClick={() => inputReview.current?.close()}
+          >
+            Back to workspace
+          </button>
+        </div>
+      </dialog>
       <dialog ref={help}>
         <div className="row">
           <h2>How it works</h2>
@@ -658,8 +744,9 @@ export default function Workspace({ live }: { live: boolean }) {
         </p>
         <p className="privacy">
           <ShieldCheck />
-          Use Save in tab to recover a review after refresh. Otherwise, copy
-          before leaving.
+          Projects saves on this device automatically. Save in tab adds a
+          temporary recovery copy. Clear projects in Settings & data before
+          leaving a shared device.
         </p>
         <button
           className="primary w-full"

@@ -23,7 +23,20 @@ export function Modal({
     };
   }, []);
   return (
-    <dialog aria-label={title} ref={ref} onCancel={close}>
+    <dialog
+      aria-label={title}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && title === "Commands") {
+          e.preventDefault();
+          close();
+        }
+      }}
+      ref={ref}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+    >
       <div className="row">
         <h2>{title}</h2>
         <button aria-label="Close" onClick={close}>

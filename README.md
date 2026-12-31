@@ -2,6 +2,14 @@
 
 [Open the workspace](https://briefready-brown.vercel.app)
 
+See the [project library and review studio guide](STUDIO.md) and [feature tracker](FEATURE_TRACKER.md) for setup, checks, versioning and limitations.
+
+### Projects, scope and handoff
+
+**Projects → Try restaurant tutorial** starts a separate draft. Compare both payment quotes and record the client's reply before applying it. Use **Manage scope** for readiness, requirements, questions, dependency links, risks and saved versions. Use **Edit & export** to prepare a client or internal document. The existing Brief screen still provides a compact handoff and separate signed agreements.
+
+Projects autosave to this browser. Use a private device and keep JSON backups confidential. Open **Projects** after restarting to select a saved draft. **Reset** starts a new draft and leaves saved projects in the library. Delete a project or use **Settings & data** to clear drafts. **Save in tab** remains an optional second copy for compatibility.
+
 Turn one English client message into an evidence-backed brief and freelancer checklist. Built with Next.js App Router, React, TypeScript, Tailwind CSS and Zod. Without a Gemini key the workspace runs local keyword and sentence rules. Manual review always works without model access.
 
 ## Demo
@@ -79,7 +87,7 @@ When configured, Analyse sends one request to /api/analyze. It accepts only a JS
 
 ## Privacy and limits
 
-Use fictional or redacted messages. Manual review, local analysis, replies and copying stay in the browser. By default, the review lives in memory until refresh or reset. **Save in tab** opts into session storage for the original text, decisions, replies and project title. Refresh offers to restore that review. Undo history and unconfirmed edits are excluded. Disable saving or reset to erase the stored copy. Avoid saving on shared devices. Review every suggestion. Rules can miss unfamiliar wording, confuse milestones, overlook multiple requests in a sentence, or accept a real quote unrelated to the statement. The reviewer chooses the effect of a reply. Check the proposed decision before applying it.
+Use fictional or redacted messages. Manual review, local analysis, replies and copying stay in the browser. Project snapshots include private notes and original text. Uncommitted dialog inputs and the undo stack are temporary. Close an unsent partial reply with **Save partial reply** to retain it. Rules can miss unfamiliar wording, confuse milestones or overlook several requests in one sentence. Review evidence and check the proposed effect before applying a reply.
 
 - lib/contract.ts and lib/verify.ts define the shared schema, spans and local rules.
 - lib/review.ts contains the reducer, revision-checked reply transaction and shared output formatter.

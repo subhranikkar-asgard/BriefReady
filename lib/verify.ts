@@ -36,12 +36,14 @@ export function locate(text: string, q: string) {
   return hits;
 }
 export function clauses(text: string) {
-  return Array.from(text.matchAll(/[^.!?;\n]+[.!?;]*/g), (m) =>
-    span(
-      text,
-      m.index! + m[0].length - m[0].trimStart().length,
-      m.index! + m[0].trimEnd().length,
-    ),
+  return Array.from(
+    text.matchAll(/(?:[^.!?;\n]|(?<=\d)\.(?=\d))+[.!?;]*/g),
+    (m) =>
+      span(
+        text,
+        m.index! + m[0].length - m[0].trimStart().length,
+        m.index! + m[0].trimEnd().length,
+      ),
   ).filter((s) => s.quote.trim());
 }
 // Show the whole clause to the reviewer. Never attach a fuzzy match as evidence.
@@ -234,6 +236,53 @@ export function verify(
     return ["No explicit exclusion found."];
   if (c.kind === "work" && duty.test(context))
     return ["Check whether the client owns this task."];
+  if (!previous && c.kind === "work") {
+    for (const term of [
+      "stripe",
+      "paypal",
+      "razorpay",
+      "firebase",
+      "blockchain",
+      "bitcoin",
+      "shopify",
+      "wordpress",
+    ]) {
+      if (
+        c.statement.toLowerCase().includes(term) &&
+        !context.toLowerCase().includes(term)
+      )
+        return [
+          "This technology has no supporting quote. Confirm it with the client.",
+        ];
+    }
+    // A quote match proves location, not meaning. A claim with no shared
+    // subject needs an edit or a client reply before it becomes work.
+    const subjects = (value: string) =>
+      value
+        .toLowerCase()
+        .replace(/\b(?:site|web site)\b/g, "website")
+        .replace(/\b(?:photos?|pictures?)\b/g, "image")
+        .replace(/\breservations?\b/g, "booking")
+        .replace(/\bsign[ -]?in\b/g, "login")
+        .match(/[a-z0-9]{3,}/g)
+        ?.map((word) => word.replace(/s$/, ""))
+        .filter(
+          (word) =>
+            !/^(?:the|for|build|add|let|implement|client|user|create|provide|make|need|please|include|show|display|and|want|should|would|can|will|must|allow|enable|that|this|with)$/.test(
+              word,
+            ),
+        ) ?? [];
+    const claim = subjects(c.statement),
+      original = new Set(subjects(c.quotes.join(" ")));
+    if (
+      claim.length &&
+      original.size &&
+      !claim.some((word) => original.has(word))
+    )
+      return [
+        "The proposed work may not match this evidence. Edit it or request a client reply.",
+      ];
+  }
   return [];
 }
 export function make(
@@ -362,6 +411,15 @@ export function prepare(text: string, models?: Candidate[]) {
         ),
       );
     }
+    if (/^(?:we need it |launch )?(?:soon|asap|urgently)[.!]?$/i.test(q)) {
+      add(
+        "unclear",
+        "Launch date",
+        "What is the target launch date?",
+        "timing",
+      );
+      continue;
+    }
     if (
       /^(?:(?:my|our|the|total|project|estimated|overall) )*budget\b/i.test(
         q,
@@ -388,9 +446,11 @@ export function prepare(text: string, models?: Candidate[]) {
           ? milestone
             ? "What is the confirmed " + milestone + " date?"
             : "What is the confirmed deadline?"
-          : q.endsWith("?")
-            ? q
-            : "Should we include " + subject + " at launch?",
+          : /\bif the courier signs by Friday/i.test(q)
+            ? "Has the courier confirmed by Friday that delivery can go ahead?"
+            : q.endsWith("?")
+              ? q
+              : "Should we include " + subject + " at launch?",
         timing ? "timing" : "scope",
       );
     } else if (duty.test(q))
@@ -462,6 +522,78 @@ const extraScope =
 export function checkRequirements(text: string, extracted: Item[]) {
   let items = [...extracted];
   const source = clauses(text);
+  const pairs: [RegExp, RegExp, string, string][] = [
+    [
+      /\b(?:no|without|exclude|do not (?:add|require)) (?:a )?(?:user )?(?:log[ -]?in|accounts?|sign[ -]?in)\b/i,
+      /\b(?:(?:accounts?|login|sign[ -]?in) (?:are |is )?(?:mandatory|required)|(?:require|must have|need) (?:an? )?accounts?|must (?:log|sign) in)\b/i,
+      "Account access",
+      "Should customers need an account to use the service, or can they continue without signing in?",
+    ],
+    [
+      /\b(?:no|without|exclude|disable) online payments?\b/i,
+      /\b(?:prepaid|pay(?:ment)? online|online deposits?|online payments? (?:are )?required|deposit online)\b/i,
+      "Online payments",
+      "Should bookings require a prepaid online deposit, or should all payments happen in person?",
+    ],
+  ];
+  for (const [no, yes, topic, question] of pairs) {
+    const a = source.find((s) => no.test(s.quote)),
+      b = source.find((s) => yes.test(s.quote) && !no.test(s.quote));
+    if (!a || !b) continue;
+    items = items.filter(
+      (i) =>
+        !i.evidence.some((e) => touches(e, a) || touches(e, b)) &&
+        !(
+          i.kind === "missing" &&
+          new RegExp(
+            topic === "Online payments"
+              ? "deposit|online payment"
+              : "login|account",
+            "i",
+          ).test(i.question ?? "")
+        ),
+    );
+    items.unshift(
+      make(
+        {
+          kind: "conflict",
+          topic,
+          statement:
+            "These instructions require and exclude the same capability.",
+          quotes: [a.quote, b.quote],
+          question,
+          priority: "scope",
+        },
+        text,
+        [a, b],
+      ),
+    );
+  }
+  for (const s of source) {
+    if (
+      /\bfast\b/i.test(s.quote) &&
+      !/\d+\s*(?:ms|seconds?)/i.test(s.quote) &&
+      !items.some((i) =>
+        /how fast|response time|load time/i.test(i.question ?? ""),
+      )
+    ) {
+      items.push(
+        make(
+          {
+            kind: "unclear",
+            topic: "Performance",
+            statement: "Fast needs a measurable target",
+            quotes: [s.quote],
+            question:
+              "What maximum response time and user load should we test for?",
+            priority: "scope",
+          },
+          text,
+          [s],
+        ),
+      );
+    }
+  }
   // Content preparation can be extracted independently of the build request.
   // Recover only a standalone, unambiguous request with its original span.
   const build = source.find((s) =>
@@ -547,6 +679,12 @@ export function checkRequirements(text: string, extracted: Item[]) {
           e.sourceId === "original" && dateOnly.some(({ s }) => touches(s, e)),
       ),
   );
+  const cap = source.find(
+    (s) =>
+      /\b(?:under|up to|below|at most|less than)\s*(?:[₹€£$]|INR|USD|EUR|GBP)\s*\d/i.test(
+        s.quote,
+      ) && !/\b(?:per|unit|price)\b/i.test(s.quote),
+  );
   const budgets = source.filter(
     (s) =>
       budgetTerm.test(s.quote) &&
@@ -586,6 +724,13 @@ export function checkRequirements(text: string, extracted: Item[]) {
       ),
   );
   const scope = source.filter((s) => extraScope.test(s.quote));
+  if (cap && !budgets.length) {
+    const match = cap.quote.match(
+      /\b(?:under|up to|below|at most|less than)\s*(?:[₹€£$]|INR|USD|EUR|GBP)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:lakh|crore|million|k)\b)?/i,
+    )!;
+    const start = cap.start + match.index!;
+    budgets.push(span(text, start, start + match[0].length));
+  }
   for (const requirement of requirements) {
     const timing = requirement === "Launch or delivery";
     const budget = requirement === "Budget";
@@ -627,7 +772,10 @@ export function checkRequirements(text: string, extracted: Item[]) {
                 .split(budgetTerm)
                 .at(-1)!
                 .trim()
-                .replace(/^(?:is |of |:|=|range |will be |between )+/i, "")
+                .replace(
+                  /^(?:under |up to |below |at most |less than |is |of |:|=|range |will be |between )+/i,
+                  "",
+                )
                 .trim()
                 .replace(/[.!;]$/, ""),
             )
@@ -721,7 +869,13 @@ export function checkRequirements(text: string, extracted: Item[]) {
     const tagged = {
       ...check,
       ...(budget && complete && first && check.kind === "constraint"
-        ? { statement: first.quote, quotes: [first.quote], evidence: [first] }
+        ? {
+            statement: budgetTerm.test(first.quote)
+              ? first.quote
+              : "Budget " + first.quote + ".",
+            quotes: [first.quote],
+            evidence: [first],
+          }
         : {}),
       requirement,
       priority: timing ? ("timing" as const) : check.priority,

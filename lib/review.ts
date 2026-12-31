@@ -105,8 +105,26 @@ export function applyDecision(s: State, c: Change) {
     : [{ ...next, status: "approved" }];
   if (replacements.some((item) => s.items.some((i) => i.id === item.id)))
     return s;
+  // A decision supersedes the old row. Follow its dependency edges, but
+  // require fresh review of tests and risk mitigations on changed work.
+  const details = { ...s.details };
+  if (details[old.id]) {
+    const { level, links, notes } = details[old.id];
+    details[c.id] = { level, links, notes };
+  }
+  for (const [id, meta] of Object.entries(details)) {
+    if (meta.links?.includes(old.id))
+      details[id] = {
+        ...meta,
+        links: meta.links.flatMap((link) =>
+          link === old.id ? replacements.map((r) => r.id) : [link],
+        ),
+        riskReviewed: false,
+      };
+  }
   return {
     ...s,
+    details,
     sources: { ...s.sources, [c.id]: c.reply },
     items: [
       ...s.items.map((i): Item =>
@@ -124,7 +142,13 @@ export type Action =
       value: Item["disposition"];
     }
   | { type: "reset" }
-  | { type: "load"; generation: number; text: string; items: Item[] }
+  | {
+      type: "load";
+      generation: number;
+      text: string;
+      items: Item[];
+      mode?: State["mode"];
+    }
   | { type: "save"; item: Item }
   | { type: "apply"; change: Change }
   | { type: "approve" | "reject"; id: string; revision: number };
@@ -132,7 +156,13 @@ export function reduceReview(s: State, a: Action): State {
   if (a.type === "reset") return { ...initial, generation: s.generation + 1 };
   if (a.type === "load")
     return a.generation === s.generation && !s.sources.original
-      ? { ...s, sources: { original: a.text }, items: a.items }
+      ? {
+          ...s,
+          sources: { original: a.text },
+          items: a.items,
+          mode: a.mode,
+          created: Date.now(),
+        }
       : s;
   if (a.type === "apply") return applyDecision(s, a.change);
   if (a.type === "disposition") {
@@ -167,6 +197,19 @@ export function reduceReview(s: State, a: Action): State {
     };
     return {
       ...s,
+      ...(old && s.details?.[old.id]
+        ? {
+            details: {
+              ...s.details,
+              [old.id]: {
+                ...s.details[old.id],
+                agreed: false,
+                riskReviewed: false,
+                followUp: undefined,
+              },
+            },
+          }
+        : {}),
       items: old
         ? s.items.map((i) => (i === old ? item : i))
         : [item, ...s.items],
@@ -199,14 +242,24 @@ export function deriveBrief(s: State) {
     )
     .sort(
       (a, b) =>
+        (s.order?.includes(a.id) ? s.order.indexOf(a.id) : Infinity) -
+          (s.order?.includes(b.id) ? s.order.indexOf(b.id) : Infinity) ||
         priorities.indexOf(a.priority) - priorities.indexOf(b.priority) ||
         (a.evidence[0]?.start ?? Infinity) - (b.evidence[0]?.start ?? Infinity),
     );
   const questions = questionItems.map(
-    (i) => i.question || "Could you clarify “" + i.statement + "”?",
+    (i) =>
+      s.details?.[i.id]?.followUp?.trim() ||
+      i.question ||
+      "Could you clarify “" + i.statement + "”?",
   );
   const decisions = s.items
-    .filter((i) => i.status === "approved" && safe(i, s))
+    .filter(
+      (i) =>
+        i.status === "approved" &&
+        safe(i, s) &&
+        !(i.kind === "work" && s.details?.[i.id]?.level === "Won't Have"),
+    )
     .map((item) => {
       const origin = timeline(s, item)[0];
       const reply = item.previous ? s.sources[item.evidence[0].sourceId] : "";

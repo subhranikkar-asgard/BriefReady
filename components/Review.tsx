@@ -1,4 +1,5 @@
 import { Dispatch, useRef, useState, useEffect } from "react";
+import { impact as describeImpact } from "../lib/analysis";
 import {
   ArrowRight,
   Plus,
@@ -206,15 +207,17 @@ function Editor({
 function Reply({
   state,
   item,
+  partial,
   apply,
   close,
 }: {
   state: State;
   item: Item;
+  partial: (value: string) => void;
   apply: (a: Action, id: string) => void;
   close: () => void;
 }) {
-  const [reply, setReply] = useState("");
+  const [reply, setReply] = useState(state.details?.[item.id]?.partial ?? "");
   const [customKind, choose] = useState<Kind>();
   const [edited, edit] = useState<string | null>(null);
   const [preview, show] = useState(false);
@@ -300,9 +303,10 @@ function Reply({
     <Modal title={preview ? "Confirm change" : "Client reply"} close={close}>
       <div className="reply-form">
         <h3 ref={heading} tabIndex={-1}>
-          {revisiting ? original.question : item.question || item.statement}
+          {state.details?.[original.id]?.followUp?.trim() ||
+            (revisiting ? original.question : item.question || item.statement)}
         </h3>
-        {revisiting && (
+        {(revisiting || item.status === "approved") && (
           <p className="previous-answer">
             <b>Current decision</b> {item.statement}
           </p>
@@ -333,6 +337,10 @@ function Reply({
                 : contextualLine(original, reply, statement.trim())}
             </p>
             <div className="checklist-preview">
+              <p>{describeImpact(state, item)}</p>
+              {item.kind === "conflict" && (
+                <p>Replaces the disputed terms · {item.quotes.join(" / ")}</p>
+              )}
               <h4>Freelancer checklist</h4>
               {!diff.added.length && !diff.removed.length && (
                 <p>No checklist change</p>
@@ -406,6 +414,16 @@ function Reply({
                 onChange={(e) => updateReply(e.target.value)}
               />
             </label>
+            {item.question && reply.trim() && reply.length <= 4000 && (
+              <button
+                onClick={() => {
+                  partial(reply);
+                  close();
+                }}
+              >
+                Save partial reply · keep open
+              </button>
+            )}
             {!answer &&
               !context?.features &&
               (!options.length || fullReply) && (
@@ -477,12 +495,14 @@ function Reply({
 export default function Review({
   state,
   dispatch,
+  partial,
   draft,
   startId,
   undo,
   canUndo,
   recovery,
 }: Props & {
+  partial: (id: string, value: string) => void;
   draft: () => void;
   startId?: string;
   undo: () => string | undefined;
@@ -569,7 +589,12 @@ export default function Review({
               {i.status === "approved" ? "✓ Approved · " : ""}
               {labels[i.kind]}
             </small>
-            {i.question || i.statement}
+            {state.details?.[i.id]?.followUp?.trim() ||
+              i.question ||
+              i.statement}
+            {state.details?.[i.id]?.partial && i.status === "pending" && (
+              <small>Partial reply · awaiting clarification</small>
+            )}
           </span>
           <ChevronDown />
         </button>
@@ -844,6 +869,7 @@ export default function Review({
         <Reply
           state={state}
           item={selected}
+          partial={(value) => partial(selected.id, value)}
           close={() => open("")}
           apply={(a, id) => {
             dispatch(a);

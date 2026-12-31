@@ -29,7 +29,7 @@ export const shape = z.strictObject({
         priority: z.enum(priorities),
       }),
     )
-    .min(1)
+    .min(0)
     .max(24),
 });
 export function labelsKeys() {
@@ -70,7 +70,45 @@ export type Item = Candidate & {
   previous?: string;
   impact?: "Scope expansion" | "Scope reduction";
 };
-export type State = {
+export const levels = [
+  "Must Have",
+  "Should Have",
+  "Could Have",
+  "Won't Have",
+] as const;
+const annotation = z.strictObject({
+  level: z.enum(levels).optional(),
+  notes: z.string().max(4000).optional(),
+  blocking: z.boolean().optional(),
+  links: z.array(z.string()).max(400).optional(),
+  criterion: z.string().max(1500).optional(),
+  agreed: z.boolean().optional(),
+  assumption: z.enum(["Proposed", "Confirmed", "Rejected"]).optional(),
+  riskReviewed: z.boolean().optional(),
+  metric: z.string().max(1000).optional(),
+  followUp: z.string().max(500).optional(),
+  partial: z.string().max(4000).optional(),
+});
+export type Annotation = z.infer<typeof annotation>;
+export const extras = z.strictObject({
+  mode: z.enum(["Gemini", "Rules", "Manual"]).optional(),
+  details: z.record(z.string(), annotation).optional(),
+  order: z.array(z.string()).optional(),
+  document: z.record(z.string(), z.string().max(25000)).optional(),
+  events: z
+    .array(
+      z.strictObject({
+        at: z.number(),
+        id: z.string(),
+        action: z.string(),
+        source: z.string(),
+      }),
+    )
+    .optional(),
+  created: z.number().optional(),
+});
+export type Extras = z.infer<typeof extras>;
+export type State = Extras & {
   items: Item[];
   sources: Record<string, string>;
   generation: number;

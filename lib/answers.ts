@@ -271,7 +271,8 @@ export function calendarDate(value: string, requireYear = true) {
 }
 
 export function moneyRange(value: string) {
-  const amount = "(?:\\d{1,3}(?:,\\d{2})*,\\d{3}|\\d+)(?:\\.\\d{1,2})?[kKmM]?";
+  const amount =
+    "(?:\\d{1,3}(?:,\\d{2})*,\\d{3}|\\d+)(?:\\.\\d{1,2})?(?:\\s*(?:lakhs?|crores?|million|[kKmM]))?";
   const currency = "(?:[₹$£€]|INR|USD|GBP|EUR|Rs\\.?)";
   return (
     new RegExp(
@@ -311,6 +312,15 @@ export function replySuggestion(
   const reply = raw.trim().replace(/[.!]+$/, "");
   const question = item.question ?? "";
   if (!reply) return;
+  if (item.topic === "Online payments" && /no online payments?/i.test(reply))
+    return {
+      kind: "exclusion",
+      statement:
+        "No online payments." +
+        (/at the restaurant/i.test(reply)
+          ? " Take deposits at the restaurant."
+          : ""),
+    };
   const clarify = (issue: string): ReplySuggestion => ({
     kind: "unclear",
     statement: "",

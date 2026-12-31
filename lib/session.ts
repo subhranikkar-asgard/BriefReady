@@ -1,18 +1,32 @@
 import { z } from "zod";
-import { State, shape, requirements, dispositions } from "./contract";
+import {
+  State,
+  shape,
+  requirements,
+  dispositions,
+  extras,
+  type Extras,
+} from "./contract";
 import { Action, initial, reduceReview, safe } from "./review";
 
 type Snapshot = { state: State; target?: string };
-type Session = { state: State; undo: Snapshot[] };
+type Session = { state: State; undo: Snapshot[]; redo?: Snapshot[] };
 export const emptySession: Session = { state: initial, undo: [] };
 export function sessionReducer(
   session: Session,
-  action: Action | { type: "undo" } | { type: "restore"; state: State },
+  action:
+    | Action
+    | { type: "batch"; actions: Action[] }
+    | { type: "annotate"; patch: Extras }
+    | { type: "undo" }
+    | { type: "redo" }
+    | { type: "restore"; state: State },
 ): Session {
   const { state, undo } = session;
   if (action.type === "restore") return { state: action.state, undo: [] };
-  if (action.type === "undo") {
-    const prior = undo.at(-1);
+  if (action.type === "undo" || action.type === "redo") {
+    const redo = session.redo ?? [];
+    const prior = (action.type === "undo" ? undo : redo).at(-1);
     if (!prior) return session;
     const restored = {
       ...prior.state,
@@ -29,7 +43,24 @@ export function sessionReducer(
           : i,
       ),
     };
-    return { state: restored, undo: undo.slice(0, -1) };
+    const reverse = { state, target: prior.target };
+    return action.type === "undo"
+      ? { state: restored, undo: undo.slice(0, -1), redo: [...redo, reverse] }
+      : { state: restored, undo: [...undo, reverse], redo: redo.slice(0, -1) };
+  }
+  if (action.type === "annotate")
+    return {
+      state: { ...state, ...action.patch },
+      undo: [...undo.slice(-19), { state }],
+    };
+  if (action.type === "batch") {
+    const next = action.actions.reduce(
+      (s, a) => sessionReducer(s, a),
+      session,
+    ).state;
+    return next === state
+      ? session
+      : { state: next, undo: [...undo.slice(-19), { state }] };
   }
   const next = reduceReview(state, action);
   if (next === state) return session;
@@ -44,12 +75,33 @@ export function sessionReducer(
   const target = state.items.find((i) => i.id === id);
   if (target && next.items.includes(target)) return session;
   return {
-    state: next,
+    state: {
+      ...next,
+      events: [
+        ...(state.events ?? []),
+        {
+          id,
+          action:
+            action.type === "apply"
+              ? "Reviewer applied reply"
+              : action.type === "disposition"
+                ? (action.value ?? "Reopened")
+                : action.type,
+          source:
+            action.type === "apply"
+              ? action.change.reply
+              : target?.evidence.map((e) => e.quote).join(" / ") ||
+                target?.question ||
+                "",
+          at: Date.now(),
+        },
+      ],
+    },
     undo: [...undo.slice(-19), { state, target: target?.id }],
   };
 }
 
-const item = shape.shape.items.element.extend({
+export const item = shape.shape.items.element.extend({
   requirement: z.enum(requirements).optional(),
   disposition: z.enum(dispositions).optional(),
   id: z.string(),
@@ -71,8 +123,8 @@ const item = shape.shape.items.element.extend({
     }),
   ),
 });
-const saved = z.strictObject({
-  state: z.strictObject({
+export const saved = z.strictObject({
+  state: extras.extend({
     items: z.array(item),
     sources: z.record(z.string(), z.string()),
     generation: z.int(),

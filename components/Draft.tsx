@@ -206,7 +206,7 @@ export default function Draft({ state, back, name, rename }: Props) {
                 setEditing(true);
               }}
             >
-              <Pencil /> <span>Edit title</span>
+              <Pencil /> <span>Edit project title</span>
             </button>
           </div>
           <div className="paper" key={mail ? "letter" : "document"}>
