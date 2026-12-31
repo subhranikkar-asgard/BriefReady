@@ -1,0 +1,39 @@
+name: Release checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.13.1"
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - name: Browser checks with synthetic data
+        run: |
+          npm start -- -H 127.0.0.1 -p 3123 &
+          trap 'kill $!' EXIT
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:3123/ -o /dev/null
+          for engine in chromium firefox webkit; do
+            node tests/engineering.mjs "$engine"
+          done
+          node tests/quota.mjs
+          node tests/edge.mjs
+        env:
+          SITE: http://127.0.0.1:3123

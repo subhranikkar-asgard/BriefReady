@@ -123,6 +123,29 @@ export const item = shape.shape.items.element.extend({
     }),
   ),
 });
+export function analysisItems(raw: unknown, text: string) {
+  const result = z.array(item).min(1).safeParse(raw);
+  if (
+    !result.success ||
+    new Set(result.data.map((i) => i.id)).size !== result.data.length ||
+    result.data.some(
+      (i) =>
+        !i.id.trim() ||
+        i.status !== "pending" ||
+        i.quotes.some((q) => !q.trim() || !text.includes(q)) ||
+        i.evidence.some(
+          (e) =>
+            e.sourceId !== "original" ||
+            e.start < 0 ||
+            e.end > text.length ||
+            !e.quote.trim() ||
+            text.slice(e.start, e.end) !== e.quote,
+        ),
+    )
+  )
+    throw Error("Could not verify the response.");
+  return result.data;
+}
 export const saved = z.strictObject({
   state: extras.extend({
     items: z.array(item),

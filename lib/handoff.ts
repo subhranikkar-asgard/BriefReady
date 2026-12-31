@@ -10,7 +10,7 @@ function projectName(first?: string) {
 }
 
 // Keep client words as literal text even if the Markdown is opened in a rich viewer.
-const literal = (s: string) =>
+export const literal = (s: string) =>
   s
     .replace(/\s+/g, " ")
     .trim()

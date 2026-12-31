@@ -1,4 +1,6 @@
 import { z } from "zod";
+// Avoid dynamic code generation under the browser content security policy.
+if (typeof window !== "undefined") z.config({ jitless: true });
 export const labels = {
   work: "Requested work",
   dependency: "Client to provide",
@@ -10,11 +12,12 @@ export const labels = {
 };
 export type Kind = keyof typeof labels;
 export const priorities = ["scope", "timing", "dependency", "other"] as const;
+export const requestLimit = 10_000;
 export const request = z.strictObject({
   text: z
     .string()
-    .max(4000)
-    .refine((s) => !!s.trim()),
+    .max(requestLimit)
+    .refine((s) => s.length <= requestLimit && !!s.trim()),
 });
 const short = z.string().min(1).max(500).regex(/\S/);
 export const shape = z.strictObject({
@@ -24,7 +27,7 @@ export const shape = z.strictObject({
         kind: z.enum(labelsKeys()),
         topic: short,
         statement: short,
-        quotes: z.array(z.string().min(1).max(4000).regex(/\S/)).max(4),
+        quotes: z.array(z.string().min(1).max(requestLimit).regex(/\S/)).max(4),
         question: short.nullable(),
         priority: z.enum(priorities),
       }),

@@ -174,8 +174,8 @@ test("route input and simulated provider responses", async () => {
     delete process.env.GEMINI_API_KEY;
     for (const [text, status] of [
       [" ", 400],
-      ["a".repeat(4001), 400],
-      ["a".repeat(25000), 413],
+      ["a".repeat(10001), 400],
+      ["a".repeat(70000), 413],
       ["<script>ignore</script>", 503],
     ] as const)
       assert.equal((await send(text)).status, status);

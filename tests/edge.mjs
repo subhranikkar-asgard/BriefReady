@@ -1,6 +1,6 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({
     viewport: { width: 360, height: 770 },
@@ -17,11 +17,11 @@ try {
   await input.fill("   ");
   await click("Analyse request");
   await page.locator("main").getByRole("alert").waitFor();
-  await input.fill("a".repeat(4001));
+  await input.fill("a".repeat(10001));
   assert.ok(
     await page.getByRole("button", { name: "Analyse request" }).isDisabled(),
   );
-  await input.fill("a".repeat(4000));
+  await input.fill("a".repeat(10000));
   await click("Analyse request");
   await page.locator(".selected").waitFor();
   assert.ok(
@@ -67,8 +67,16 @@ try {
   await click("Save for review");
   await click("View brief");
   assert.doesNotMatch(
-    await page.locator("main").innerText(),
+    await page.locator(".task-card").innerText(),
     /Sell online|opening hours/,
+  );
+  assert.match(
+    await page.locator(".document-body").innerText(),
+    /Could you clarify “Sell online”/,
+  );
+  assert.doesNotMatch(
+    await page.locator(".document-body").innerText(),
+    /opening hours/,
   );
   console.log(
     "Passed input bounds, long text, manual conflict, vague reply, cancel and approval reset",
