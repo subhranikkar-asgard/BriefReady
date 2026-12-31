@@ -18,6 +18,8 @@ Turn one English client message into an evidence-backed brief and freelancer che
 
 **Project essentials** in Review checks budget, launch or delivery, and additional requirements. Select an entry to inspect its source or answer an open question. A date such as “15 February” prompts for the year. Choose **Not applicable** or **To be decided later** to record a reviewer decision under Constraints. Return it to **Pending review** to reopen it. In manual review, choose each check individually. On small screens, select a quote to open the request and use **Return to decision** to resume.
 
+**Client replies** can suggest a budget range, deadline, menu-price responsibility or design preference. Preview and confirm the decision. Amounts without currency and uncertain dates stay open. A list such as “Add dark mode and Google login” produces individual pending suggestions for review. Check the original request for omitted work, especially when the client describes both a project and its content.
+
 **Review tools** show the share of current decisions reviewed, counting approvals and rejections once. A later answer replaces its predecessor. Reversing a recorded exclusion into work shows a scope expansion before applying it. This check works on the same decision chain. It cannot infer changes between unrelated items. Undo restores up to 20 review actions during the current session.
 
 **View brief** keeps the private freelancer checklist and decision history separate from the client confirmation. The animated overview counts the entries in each section. Choose a section to jump to it. The message icon beside a decision shows the original question and exact client reply. The arrow beside an open question takes you to review it.
@@ -26,7 +28,7 @@ Try the school portal and reply “my director” to the final approval question
 
 ## Development
 
-Use a recent Node.js LTS and npm. Local verification used Node 26.15.1 and npm 11.21.3.
+Use a recent Node.js LTS and npm. The final local audit used Node 26.13.1 and npm 12.2.3.
 
 ```sh
 npm ci
@@ -43,7 +45,7 @@ npm run build
 npm start -- -p 3123
 ```
 
-With Chrome installed, run the following in a second terminal. These scripts default to localhost port 3123 and expect local analysis without a model key. Set SHOTS=1 to save screenshots under test-results.
+With Chrome installed, run the following in a second terminal. Use a keyless server on port 3123. The quota test starts a separate mocked server on port 3124. Set SHOTS=1 to save screenshots under test-results.
 
 ```sh
 node tests/smoke.mjs
@@ -51,6 +53,9 @@ node tests/edge.mjs
 node tests/replies.mjs
 node tests/handoff.mjs
 node tests/context.mjs
+node tests/essentials.mjs
+node tests/quota.mjs
+node --import tsx tests/extraction.mjs
 ```
 
 ## Optional model

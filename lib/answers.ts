@@ -1,5 +1,8 @@
 import type { Item, Kind } from "./contract";
 
+export const explicitApprover =
+  /^[\p{L}][\p{L} .’'-]{0,80} will (?:give|provide) (?:the )?final approval[.!]?$/iu;
+
 export function asksForApprover(item: Item) {
   const q = item.question?.trim() ?? "";
   return (
@@ -340,6 +343,11 @@ export function replySuggestion(
     !dateDecision(item, raw)
   )
     return clarify("Ask for a valid calendar date including the year.");
+  if (
+    /\bwho\b.*\bmenu prices\b/i.test(question) &&
+    /^you (?:need to |will )?prepare (?:them|the menu prices)$/i.test(reply)
+  )
+    return { kind: "work", statement: "Prepare the menu prices." };
   if (
     /\bwho\b.*\bmenu prices\b/i.test(question) &&
     /^(?:i|we) will$/i.test(reply)

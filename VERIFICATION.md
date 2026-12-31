@@ -1,5 +1,38 @@
 # Release verification
 
+## Final audit · 31 December 2026
+
+**Release candidate — ready with known limitations.** Local working tree based on `4007d79`. At audit time GitHub main `28c3c2d` matched that base tree. GitHub reported a successful Vercel status for main. The public alias was exercised independently and its exact revision was unconfirmed. The fixes below are local.
+
+### Results
+
+- Node 26.13.1, npm 12.2.3. Lint, typecheck, production build and diff checks passed. npm audit reported zero known vulnerabilities.
+- Final per-test results were 45/45 passing with zero failures or skips. Seven local browser scripts passed (smoke, edge, replies, handoff, context, essentials, quota). Three public scripts passed (journey, recovery and live). The live script first received 503 and passed on retry. Counting each browser script once gives 55 final checks passed, 0 failed and 0 skipped. Additional manual, scripted and sample observations below are outside that count.
+- Local Chrome exercised bakery, photography, school, manual entry, evidence, approval, rejection, editing, history, preview, opt-in restore, reset, limits, clipboard and downloads. Separate checks covered empty input, cancellation followed by a new request, late response isolation, offline fallback, disabled recovery and denial of clipboard access. Reversing ordering twice showed reduction and expansion, counted one reviewed decision and restored the exclusion on undo.
+- Browser widths included 320, 360, 390, 768 and 1440 CSS pixels across the suite. Chromium at 200% zoom reached intake, evidence, approval, reply, Escape, brief and copying with visible controls and no horizontal overflow in the sampled steps. Reduced motion passed. This is a sampled accessibility review. Physical phone, cellular loss, on-screen keyboard, screen reader and independent volunteer checks remain outstanding.
+- The public Gemini journey completed bakery review, a menu-only reply, clipboard comparison, two-date conflict and a mobile-width portfolio. The bakery needed manual selection of a mismatched quote. The public recovery script intercepted requests. A separate 768-pixel Chrome check on local and public builds used local analysis, approved work, excluded ordering, copied tasks and email, downloaded Markdown and refreshed with saving off. It recorded zero analysis requests and zero browser console or page errors. PDF is outside the implemented exports.
+
+### Cases and fixes
+
+The release audit ran 11 synthetic requests in local mode and through the public Gemini endpoint with local post-processing. The first provider pass returned seven usable responses, three 503s and one 429. Retrying the outstanding cases yielded all 11. Responses were replayed locally after fixes. This small sample measures the stated cases only.
+
+| Case | Observed outcome |
+| --- | --- |
+| Minimal bakery | Work plus budget, timing and scope questions |
+| Complete gym site | Priya was initially proposed as work locally. The fix routes the named authority to Final approval. Budget, date and scope boundary were preserved. |
+| Ambiguous shop | Affordability was initially a task locally. The fix leaves budget open. ASAP and tentative payments remain questions. |
+| Launch conflict | Both dated passages are visible and neither becomes a confirmed date. |
+| Photography | Gallery and contact form are requested work. Payments, authentication and booking are excluded. |
+| Restaurant | Gemini omitted the build while extracting content. A separate explicit website request is recovered as pending when only content work is returned. Photos and prices remain client duties. |
+| App, logo, portal and dashboard | All four retained the three essential checks. |
+| Instruction in portfolio request | No automatic approval occurred. Local rules initially offered the instruction as work. The tested instruction is now filtered. |
+
+All 18 requested reply examples were exercised through the suggestion and decision logic. A delegated menu-price reply now proposes “Prepare the menu prices.” Tests cover bare amounts, ranges, invalid dates, vague answers, roles, style, scope replies and separate pending features. A reviewer must still check unfamiliar phrasing, omitted commitments and semantic support for exact quotes.
+
+### Security and residual risk
+
+The provider key is read server-side and sent in a request header. No key marker was found in the built static assets. The route bounds requests and responses, validates the structured output, reports generic errors and logs schema field names and error codes. React escapes displayed text and the Markdown formatter escapes markup. The tested instruction pattern is a narrow safeguard. Evidence checks and human approval remain necessary. The request limit is process-local. Provider availability varies. Session recovery stores client text in the tab only after opt-in. Use synthetic or redacted data and confirm the deployed revision before submission.
+
 ## Project essentials · 31 December 2026
 
 Local branch `feature/requirement-checks`, based on `37f6b87`. The comparison uses the team's shared build checklist, especially steps 7–21 and 28. The exact Round 1 submission was unavailable.

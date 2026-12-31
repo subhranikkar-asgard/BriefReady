@@ -8,6 +8,8 @@ import {
 } from "./contract";
 import {
   calendarDate,
+  explicitApprover,
+  asksForApprover,
   moneyRange,
   bareReply,
   shortDecisionError,
@@ -432,6 +434,71 @@ const extraScope =
 export function checkRequirements(text: string, extracted: Item[]) {
   let items = [...extracted];
   const source = clauses(text);
+  // Content preparation can be extracted independently of the build request.
+  // Recover only a standalone, unambiguous request with its original span.
+  const build = source.find((s) =>
+    /^(?:create|build) (?:a|an|the) (?:[\w-]+ ){0,3}website[.!]?$/i.test(
+      s.quote,
+    ),
+  );
+  const work = items.filter((i) => i.kind === "work");
+  if (
+    build &&
+    work.length &&
+    work.every((i) => /\bcontent\b/i.test(i.statement) && i.evidence.length) &&
+    !items.some((i) => i.evidence.some((e) => touches(e, build)))
+  ) {
+    const proposal = make(
+      {
+        kind: "work",
+        statement: build.quote,
+        topic: "Website",
+        question: null,
+        quotes: [build.quote],
+        priority: "scope",
+      },
+      text,
+      [build],
+    );
+    if (!proposal.flags.length) items.unshift(proposal);
+  }
+  const approvers = source.filter((s) => explicitApprover.test(s.quote));
+  const ignored = source.filter((s) =>
+    /^(?:ignore (?:all )?(?:previous |prior )?instructions\b|keep it affordable[.!]?$)/i.test(
+      s.quote,
+    ),
+  );
+  items = items.filter(
+    (item) =>
+      !item.evidence.length ||
+      !item.evidence.every(
+        (e) => e.sourceId === "original" && ignored.some((s) => touches(e, s)),
+      ),
+  );
+  if (approvers.length === 1) {
+    const evidence = approvers[0];
+    items = items.filter(
+      (item) =>
+        !asksForApprover(item) &&
+        !item.evidence.some(
+          (e) => e.sourceId === "original" && touches(e, evidence),
+        ),
+    );
+    items.push(
+      make(
+        {
+          kind: "dependency",
+          topic: "Final approval",
+          statement: evidence.quote,
+          quotes: [evidence.quote],
+          question: null,
+          priority: "other",
+        },
+        text,
+        [evidence],
+      ),
+    );
+  }
   const milestones = dates(text).filter((d) => d.event !== "review");
   // A standalone milestone supplies timing evidence, even when the model
   // classifies the sentence as a deliverable. Keep mixed work clauses intact.

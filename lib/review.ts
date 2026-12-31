@@ -4,6 +4,7 @@ import {
   bareReply,
   replySuggestion,
   asksForApprover,
+  explicitApprover,
   contextualLine,
 } from "./answers";
 export const initial: State = { items: [], sources: {}, generation: 0 };
@@ -213,7 +214,8 @@ export function deriveBrief(s: State) {
         ? contextualLine(origin, reply, item.statement)
         : item.statement;
       const kind =
-        asksForApprover(origin) && item.kind === "dependency"
+        (asksForApprover(origin) || explicitApprover.test(item.statement)) &&
+        item.kind === "dependency"
           ? "approval"
           : item.kind;
       return { item, origin, reply, line, kind };
