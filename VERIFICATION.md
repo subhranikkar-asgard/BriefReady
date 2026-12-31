@@ -1,8 +1,17 @@
 # Release verification
 
+## Production release verification · 31 December 2026
+
+Vercel reported a successful production deployment for application release `1208308e571e6b5e52ac2dd787522dde2b2e5f46` on `main`. Lint, type checking, all 45 automated tests and the production build passed before release. [Vercel deployment](https://vercel.com/sada-aadad/briefready/B3pfiuK7UJZ7EhH5n7FhH5SRFH4e)
+
+Chrome verified all five fixes on the public alias. Priya appeared under Final approval after review. Affordability stayed out of the tasks and budget remained open. The instruction to approve everything produced no work item or approval. The restaurant build and content tasks both appeared with the saved Gemini response replayed through the deployed UI. The menu-price reply produced “Prepare the menu prices” and closed its question.
+
+The bakery smoke test used local analysis and completed Request → Review → Brief with an approved task, a reviewed reply and an exact clipboard match. The browser recorded zero uncaught page errors. [Public app](https://briefready-brown.vercel.app/)
+
+
 ## Final audit · 31 December 2026
 
-**Release candidate — ready with known limitations.** Local working tree based on `4007d79`. At audit time GitHub main `28c3c2d` matched that base tree. GitHub reported a successful Vercel status for main. The public alias was exercised independently and its exact revision was unconfirmed. The fixes below are local.
+**Release candidate — ready with known limitations.** Local working tree based on `4007d79`. At audit time GitHub main `28c3c2d` matched that base tree. GitHub reported a successful Vercel status for main. The public alias was exercised independently and its exact revision was unconfirmed. This section records the pre-release audit.
 
 ### Results
 
