@@ -39,6 +39,22 @@ body:has(.workspace):before {
   background-image:
     linear-gradient(#fcfaf645, #fcfaf650), url(/crimson-glass.webp);
 }
+/* Overscan keeps the glass edge-to-edge through the vertical sweep and roll. */
+@media (prefers-reduced-motion: no-preference) {
+  body:before {
+    inset: calc(-3.5% - 0.65vw) calc(-0.25% - 0.65vh);
+    animation: glass-tide 5.5s cubic-bezier(0.37, 0, 0.63, 1) -2.75s infinite
+      alternate;
+  }
+}
+@keyframes glass-tide {
+  from {
+    transform: translate3d(0, 3.05%, 0) rotate(-0.55deg);
+  }
+  to {
+    transform: translate3d(0, -3.05%, 0) rotate(0.55deg);
+  }
+}
 /* Move a reflection over the glass without moving the text or controls. */
 body:after {
   content: "";
@@ -59,7 +75,7 @@ body:after {
   mix-blend-mode: screen;
   opacity: 0.42;
   transform: translateX(-100%);
-  animation: reflection 13s ease-in-out infinite alternate;
+  animation: reflection 11s ease-in-out infinite;
 }
 @keyframes reflection {
   to {
