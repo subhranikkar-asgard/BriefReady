@@ -74,7 +74,12 @@ export function applyDecision(s: State, c: Change) {
     return s;
   const origin = timeline(s, old)[0];
   const suggestion = replySuggestion(origin, c.reply);
-  if (suggestion?.issue) return s;
+  if (
+    suggestion?.issue ||
+    (suggestion?.policy &&
+      (c.kind !== "exclusion" || c.statement.trim() !== suggestion.statement))
+  )
+    return s;
   const next = make(
     {
       kind: c.kind,
@@ -337,6 +342,15 @@ export function deriveBrief(s: State) {
     }
   }
   const constraints = section("Constraints", "constraint");
+  // One confirmed reply owns both lines so undo and supersession stay atomic.
+  for (const { item, origin, reply } of group("exclusion")) {
+    if (!reply) continue;
+    const suggestion = replySuggestion(origin, reply);
+    if (suggestion?.policy && item.statement === suggestion.statement) {
+      constraints[1].push(suggestion.policy);
+      constraints[2].push(item.id);
+    }
+  }
   for (const item of s.items) {
     if (item.requirement && item.disposition && item.status === "rejected") {
       constraints[1].push(item.requirement + " — " + item.disposition);

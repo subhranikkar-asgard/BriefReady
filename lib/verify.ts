@@ -819,6 +819,7 @@ export function checkRequirements(text: string, extracted: Item[]) {
   const budgets = source.filter(
     (s) =>
       budgetTerm.test(s.quote) &&
+      !/\bbudget (?:tracker|planner|calculator|app)\b/i.test(s.quote) &&
       !/\b(?:per (?:item|product)|unit price|menu price|product price)\b/i.test(
         s.quote,
       ),
@@ -831,7 +832,7 @@ export function checkRequirements(text: string, extracted: Item[]) {
   const subject = project ? " for the " + project : "";
   const ambiguousDates = source.filter(
     (s) =>
-      /^(?:the )?(?:launch(?:ing)?|go[- ]live|delivery|deadline|release|handoff|completion)\b/i.test(
+      /^(?:(?:we|i) (?:want|need) (?:it|this|the (?:site|website|app)) (?:to be )?)?(?:the )?(?:launch(?:ing|ed)?|go[- ]live|delivery|delivered|deadline|release|handoff|completion)\b/i.test(
         s.quote,
       ) &&
       /\b(?:tbd|undecided|not decided|asap|unknown|soon|to be decided)\b/i.test(
@@ -847,7 +848,7 @@ export function checkRequirements(text: string, extracted: Item[]) {
           budgets.some(
             (s) =>
               touches(e, s) &&
-              /^(?:(?:my|our|the|total|project|estimated|overall) )*budget\b/i.test(
+              /^(?:(?:please )?(?:keep|limit|cap|set) )?(?:(?:my|our|the|total|project|estimated|overall) )*budget\b/i.test(
                 s.quote,
               ) &&
               i.kind === "work",

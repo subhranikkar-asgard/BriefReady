@@ -203,6 +203,16 @@ try {
   assert.equal(await question.nth(1).inputValue(), changed);
   await click("Close");
   await click("Client decision history");
+  const payment = page
+    .locator("dialog[open] .trail-item")
+    .filter({ hasText: "No online payments." })
+    .first();
+  await payment.locator("summary").click();
+  assert.ok(
+    (await payment.locator("blockquote").allTextContents()).includes(
+      "No online payments. Customers pay at pickup.",
+    ),
+  );
   assert.match(
     await page.locator("dialog[open]").innerText(),
     /Customers pay at pickup/,

@@ -303,6 +303,7 @@ type ReplySuggestion = {
   statement: string;
   issue?: string;
   features?: string[];
+  policy?: string;
 };
 
 export function replySuggestion(
@@ -312,6 +313,34 @@ export function replySuggestion(
   const reply = raw.trim().replace(/[.!]+$/, "");
   const question = item.question ?? "";
   if (!reply) return;
+  if (
+    item.topic === "Online payments" &&
+    /no online payments?\b/i.test(reply)
+  ) {
+    const policy = reply
+      .replace(/\bno online payments?[.!]?/i, "")
+      .trim()
+      .replace(/[.!]+$/, "");
+    if (/^(?:take|collect) deposits? at the restaurant$/i.test(policy))
+      return {
+        kind: "exclusion",
+        statement: "No online payments.",
+        policy: "Deposits are taken at the restaurant.",
+      };
+    if (/^customers pay at pickup$/i.test(policy))
+      return {
+        kind: "exclusion",
+        statement: "No online payments.",
+        policy: "Customers pay at pickup.",
+      };
+    if (/\bdeposits?\b/i.test(policy))
+      return {
+        kind: "unclear",
+        statement: "",
+        issue:
+          "Confirm where deposits are taken and whether online payments are excluded.",
+      };
+  }
   if (item.topic === "Online payments" && /no online payments?/i.test(reply))
     return {
       kind: "exclusion",
