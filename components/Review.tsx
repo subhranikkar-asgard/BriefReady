@@ -415,6 +415,12 @@ function Reply({
                 ? "Pending review — " + context.features.join(" ")
                 : contextualLine(original, reply, statement.trim())}
             </p>
+            {context?.policy && (
+              <>
+                <h4>Deposit policy</h4>
+                <p>{context.policy}</p>
+              </>
+            )}
             <div className="checklist-preview">
               <p>{describeImpact(state, item)}</p>
               {item.kind === "conflict" && (

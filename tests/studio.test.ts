@@ -330,3 +330,88 @@ test("Dexie upgrades v1 and retains unknown records, stale writes fail and copie
   );
   await library.delete();
 });
+
+const gateRequest =
+  "Build a restaurant website with a digital menu and table reservations. Keep the budget under ₹40,000. No online payments. Every booking needs a prepaid deposit online. We want it launched soon.";
+test("restaurant work is distinct from budget and launch in both extraction paths", () => {
+  for (const [text, n] of [
+    [gateRequest, 1],
+    ["Build a booking form for under ₹10,000", 1],
+    ["Build a monthly budget tracker", 1],
+    ["Deploy the website soon", 1],
+    ["Launch by 15 March 2027", 0],
+  ] as const) {
+    const mocked = text
+      .match(/[^.]+\.?/g)!
+      .map((q) => ({
+        kind: "work" as const,
+        topic: "Site",
+        statement: q.trim(),
+        quotes: [q.trim()],
+        question: null,
+        priority: "scope" as const,
+      }));
+    for (const model of [undefined, mocked]) {
+      const items = checkRequirements(text, prepare(text, model));
+      const state = { ...initial, items, sources: { original: text } };
+      assert.equal(items.filter((i) => i.kind === "work").length, n, text);
+      assert.equal(
+        items.filter(
+          (i) => i.requirement === "Launch or delivery" && i.question,
+        ).length,
+        text.startsWith("Launch by") ? 0 : 1,
+      );
+      if (text.includes("₹"))
+        assert.equal(
+          items.filter(
+            (i) => i.kind === "constraint" && i.requirement === "Budget",
+          ).length,
+          1,
+        );
+      if (text !== gateRequest) continue;
+      assert.equal(
+        items.filter((i) => i.statement.includes("40,000")).length,
+        1,
+      );
+      for (const i of items) if (safe(i, state)) i.status = "approved";
+      assert.deepEqual(deriveBrief(state).tasks, [text.split(".")[0] + "."]);
+      const doc = buildDocument(state, "Restaurant");
+      assert.doesNotMatch(
+        doc.blocks.find((b) => b.heading === "Acceptance criteria")!.body,
+        /40,000|launched soon/,
+      );
+    }
+  }
+});
+test("restaurant payment exclusion and location are separately confirmed and reversible", () => {
+  const s = load(gateRequest);
+  const issue = s.items.find((i) => i.kind === "conflict")!;
+  const reply = "Take deposits at the restaurant. No online payments.";
+  const change = {
+    id: "pay",
+    target: issue.id,
+    revision: 0,
+    reply,
+    ...replySuggestion(issue, reply)!,
+  };
+  const next = applyDecision(s, change);
+  const result = deriveBrief(next);
+  assert.deepEqual(result.sections.find(([h]) => h === "Exclusions")?.[1], [
+    "No online payments.",
+  ]);
+  assert.deepEqual(result.sections.find(([h]) => h === "Constraints")?.[1], [
+    "Deposits are taken at the restaurant.",
+  ]);
+  assert.equal(result.answers[0].reply, reply);
+  assert.deepEqual(
+    result.questionItems,
+    deriveBrief(s).questionItems.filter((i) => i !== issue),
+  );
+  assert.equal(applyDecision(next, change), next);
+  assert.equal(applyDecision(s, { ...change, kind: "work" }), s);
+  assert.equal(result.tasks.length, 0);
+  assert.match(
+    markdown(buildDocument(next, "Test")),
+    /Deposits are taken at the restaurant/,
+  );
+});

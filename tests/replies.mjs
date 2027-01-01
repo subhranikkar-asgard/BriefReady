@@ -98,6 +98,7 @@ try {
         : impact.includes("No checklist change"),
     );
     await click("Apply change");
+    await page.locator("dialog[open]").waitFor({ state: "hidden" });
     assert.equal(await page.locator(".selected .evidence").innerText(), word);
     await click("View brief");
     const tasks = await page.locator(".output").first().innerText();

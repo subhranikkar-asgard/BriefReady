@@ -390,6 +390,18 @@ export function Manager({
   if (tab === "Dependencies") {
     const focus = rows.find((r) => r.id === selected) ?? rows[0];
     const affected = focus ? affectedWork(state, focus.id) : [];
+    const choice = (row: (typeof rows)[number]) => {
+      const matches = rows.filter(
+        (r) => r.item.statement === row.item.statement,
+      );
+      return matches.length === 1
+        ? row.item.statement
+        : row.item.statement +
+            " · " +
+            labels[row.item.kind] +
+            " · " +
+            (matches.indexOf(row) + 1);
+    };
     return (
       <div className="studio-body">
         <h3>Dependency map</h3>
@@ -406,7 +418,7 @@ export function Manager({
             >
               {rows.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.item.statement}
+                  {choice(r)}
                 </option>
               ))}
             </select>
@@ -487,7 +499,7 @@ export function Manager({
                       })
                     }
                   />{" "}
-                  {r.item.statement}
+                  {choice(r)}
                 </label>
               ))}
             {focus.links
