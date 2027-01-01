@@ -138,7 +138,13 @@ function Details({ a, p }: { a: Agreement; p: Proposal }) {
     </div>
   );
 }
-type Seed = { project: string; scope: string; unresolved: number };
+type Seed = {
+  project: string;
+  scope: string;
+  unresolved: number;
+  blockers: number;
+  draft: boolean;
+};
 export function Agreements({ seed }: { seed?: Seed }) {
   const [open, setOpen] = useState(false);
   return (
@@ -147,11 +153,32 @@ export function Agreements({ seed }: { seed?: Seed }) {
         <div className="card ag-prompt">
           <FileSignature />
           <div>
-            <strong>Ready for written approval?</strong>
-            <p>Agree on scope, payment and who does the work.</p>
+            <strong>
+              {seed.draft
+                ? "Draft · review before sign-off"
+                : "Ready to request approval"}
+            </strong>
+            <p>
+              {seed.draft
+                ? seed.unresolved +
+                  " pending decisions · " +
+                  seed.blockers +
+                  " blockers. Check remaining readiness items in Manage scope."
+                : "Check the scope, fee and terms with the other party."}
+            </p>
           </div>
-          <button onClick={() => setOpen(true)}>
-            Set up sign-off <PenLine />
+          <button
+            onClick={() => {
+              if (
+                !seed.draft ||
+                confirm(
+                  "This brief is still a draft. Pending decisions are left out. Continue preparing an agreement?",
+                )
+              )
+                setOpen(true);
+            }}
+          >
+            {seed.draft ? "Prepare draft" : "Set up sign-off"} <PenLine />
           </button>
         </div>
       ) : (

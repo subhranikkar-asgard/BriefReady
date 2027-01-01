@@ -2,16 +2,7 @@
   --pad: 16px;
   --round: 20px;
 }
-.night .home > .privacy {
-  background: #30212b;
-}
-.night .composer:before,
-.night .composer:after {
-  opacity: 0.12;
-}
-.night .score-meter b {
-  color: #a31439 !important;
-}
+
 .command-btn {
   position: relative;
 }
@@ -331,10 +322,34 @@ dialog:has(.studio) {
   border-radius: 10px;
   margin: 4px auto;
 }
-.studio iframe {
-  width: 100%;
-  height: 55dvh;
-  margin: 10px 0;
+.studio.commands {
+  display: block;
+}
+.export-center fieldset {
+  min-width: 0;
+}
+.export-center .cluster button {
+  max-width: 100%;
+}
+.export-center .print-document {
+  scroll-margin-top: 9rem;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .export-center .cluster button,
+  .export-center summary,
+  .export-center p {
+    font-size: 15px;
+  }
+  .export-center .cluster button {
+    min-height: 44px;
+  }
+  .studio .export-center .print-document {
+    padding: 12px;
+  }
+  .export-center .pair label {
+    margin-top: 6px;
+  }
 }
 .studio .copy-text {
   white-space: pre-wrap;
@@ -402,112 +417,7 @@ dialog:has(.studio) {
     padding: 12px;
   }
 }
-.night {
-  --line: #e3a1b347;
-  --muted: #e4d6db;
-  --accent: #ff9cad;
-  --tint: #522739;
-  --lens: inset 0 1px 1px #fff2, 0 6px 18px #0002;
-  color-scheme: dark;
-}
-.night body {
-  background: #1e151b;
-  color: #fff8fb;
-}
-.night body:before {
-  opacity: 0.16;
-}
-.night body:after {
-  opacity: 0.05;
-}
-.night
-  :is(
-    .card,
-    .plain,
-    nav,
-    .project-strip,
-    dialog,
-    .studio .box,
-    .score-banner,
-    .print-document,
-    .ag-hero,
-    .ag-details,
-    .ag-send,
-    .ag-party,
-    .ag-sign,
-    .ag-item,
-    .ag-note,
-    .paper,
-    .task-card,
-    .field,
-    .resume-card,
-    .summary,
-    .selected,
-    .review-status,
-    .reply-form,
-    .evidence,
-    .output,
-    .format-switch,
-    .ag-ring span,
-    .graph,
-    .brief-overview,
-    .decision-result,
-    .checklist-preview,
-    .source,
-    .questions,
-    .request,
-    .essentials,
-    .sample
-  ) {
-  background: #30212b !important;
-  color: #fff5f8 !important;
-}
-.night :is(button, input, textarea, select, blockquote, article):not(.primary) {
-  background: #412d39 !important;
-  color: #fff7fa !important;
-}
-.night
-  :is(
-    p,
-    span:not(.toast),
-    small,
-    h1,
-    h2,
-    h3,
-    h4,
-    label,
-    strong,
-    summary,
-    .brand,
-    .mode,
-    .privacy,
-    .eyebrow,
-    .document-body,
-    .ag-note,
-    .row,
-    .source-text,
-    .status
-  ) {
-  color: #f8e9ef !important;
-}
-.night :is(button[aria-pressed="true"], button:hover:enabled, .current) {
-  background: #9c1d41 !important;
-  color: white !important;
-}
-.night button svg {
-  color: inherit;
-}
-.night mark {
-  color: #321123;
-  background: #ffb4c6;
-}
-.night :is(input, textarea)::placeholder {
-  color: #e0c6d1;
-}
-.night em {
-  color: #ff95aa;
-  -webkit-text-fill-color: #ff95aa;
-}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *:before,

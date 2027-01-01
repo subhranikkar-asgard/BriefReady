@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, useReducer } from "react";
 import Studio from "./Studio";
 import { useProjects } from "./useProjects";
 import {
+  BookOpen,
   ArrowRight,
   Check,
   ChevronRight,
@@ -37,6 +38,9 @@ import { Modal } from "./Controls";
 import Review from "./Review";
 import Draft from "./Draft";
 import { Agreements } from "./Agreement";
+import { blank } from "../lib/projects";
+const restaurant =
+  "Build a restaurant site under ₹40,000. No online payments. Every booking needs a prepaid deposit online. We need it soon.";
 const bakery =
   "Build a modern bakery website ASAP. Add a menu page. I’ll send the photos. Maybe add online ordering later.";
 const examples = [
@@ -134,6 +138,8 @@ export default function Workspace({ live }: { live: boolean }) {
   );
   const [name, rename] = useState("");
   const [local, setLocal] = useState(false);
+  const [tutorialError, setTutorialError] = useState("");
+  const [creating, setCreating] = useState(false);
   const [showExamples, show] = useState(false);
   const [startId, focusReview] = useState<string>();
   const [remember, saveTab] = useState(false);
@@ -405,6 +411,34 @@ export default function Workspace({ live }: { live: boolean }) {
         </div>
       </header>
       <Studio
+        recovery={
+          state.sources.original ? (
+            <>
+              <button
+                className="keep"
+                aria-pressed={remember}
+                onClick={() => {
+                  if (remember) {
+                    clearDraft();
+                    return;
+                  }
+                  if (
+                    confirm(
+                      "Save the request, decisions and replies in this tab’s session storage? A refresh will offer to restore them. Reset or turn this off to erase the saved copy.",
+                    )
+                  ) {
+                    storageWarning("");
+                    saveTab(true);
+                  }
+                }}
+              >
+                {remember ? <Check /> : <Save />}
+                {remember ? "Saved in tab" : "Save in tab"}
+              </button>
+              {storageIssue && <p role="alert">{storageIssue}</p>}
+            </>
+          ) : null
+        }
         db={db}
         state={state}
         name={name}
@@ -644,29 +678,7 @@ export default function Workspace({ live }: { live: boolean }) {
             dispatch({ type: "undo" });
             return undo.at(-1)?.target;
           }}
-          recovery={
-            <button
-              className="keep"
-              aria-pressed={remember}
-              onClick={() => {
-                if (remember) {
-                  clearDraft();
-                  return;
-                }
-                if (
-                  confirm(
-                    "Save the request, decisions and replies in this tab’s session storage? A refresh will offer to restore them. Reset or turn this off to erase the saved copy.",
-                  )
-                ) {
-                  storageWarning("");
-                  saveTab(true);
-                }
-              }}
-            >
-              {remember ? <Check /> : <Save />}
-              {remember ? "Saved in tab" : "Save in tab"}
-            </button>
-          }
+
           draft={() => {
             go(2);
             window.scrollTo(0, 0);
@@ -681,11 +693,17 @@ export default function Workspace({ live }: { live: boolean }) {
         />
       )}
       {showExamples && (
-        <Modal title="Try a client request" close={() => show(false)}>
+        <Modal
+          title="Try a client request"
+          close={() => {
+            if (!creating) show(false);
+          }}
+        >
           <p>Pick a sample to edit and analyse.</p>
           {examples.map(({ label, hint, icon: Icon, request }) => (
             <button
               key={label}
+              disabled={creating}
               className="sample"
               onClick={() => chooseExample(request)}
             >
@@ -697,6 +715,39 @@ export default function Workspace({ live }: { live: boolean }) {
               <ArrowRight />
             </button>
           ))}
+          <button
+            className="sample"
+            aria-label="Try restaurant tutorial"
+            disabled={creating}
+            onClick={async () => {
+              setCreating(true);
+              setTutorialError("");
+              try {
+                await db.flush();
+                const project = blank();
+                project.data.name = "Sample · Restaurant";
+                project.data.text = restaurant;
+                await db.store(project);
+                show(false);
+              } catch {
+                setTutorialError(
+                  "Could not save the tutorial. Check project storage or resolve any conflicts first.",
+                );
+              } finally {
+                setCreating(false);
+              }
+            }}
+          >
+            <BookOpen />
+            <span>
+              Try restaurant tutorial
+              <small>
+                Open a separate sample project with conflicting payment terms.
+              </small>
+            </span>
+            <ArrowRight />
+          </button>
+          {tutorialError && <p role="alert">{tutorialError}</p>}
         </Modal>
       )}
       <dialog ref={inputReview} aria-label="Original request">
@@ -754,9 +805,9 @@ export default function Workspace({ live }: { live: boolean }) {
         </p>
         <p className="privacy">
           <ShieldCheck />
-          Projects saves on this device automatically. Save in tab adds a
-          temporary recovery copy. Clear projects in Settings & data before
-          leaving a shared device.
+          Projects autosave in this browser. In Projects → Settings & data, Save
+          in tab adds a temporary recovery copy. Clear projects in Settings &
+          data before leaving a shared device.
         </p>
         <button
           className="primary w-full"

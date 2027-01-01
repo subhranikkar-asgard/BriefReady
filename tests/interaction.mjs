@@ -41,9 +41,17 @@ try {
   await p.locator(".save-state").filter({ hasText: "Saved" }).waitFor();
   assert.equal(await warn(), false);
   await p.locator(".project-strip button").first().click();
+  const actions = p.locator(".project-actions summary").first();
+  await actions.press("Enter");
   p.once("dialog", (d) => d.dismiss());
   await p.getByRole("button", { name: "Delete", exact: true }).click();
   await p.locator(".box .link-action").waitFor();
+  await p.keyboard.press("Escape");
+  assert.ok(
+    await actions.evaluate(
+      (el) => el === document.activeElement && !el.parentElement.open,
+    ),
+  );
   await p.keyboard.press("Escape");
   await p.locator("dialog[open]").waitFor({ state: "hidden" });
   await p.context().setOffline(true);

@@ -500,14 +500,12 @@ export default function Review({
   startId,
   undo,
   canUndo,
-  recovery,
 }: Props & {
   partial: (id: string, value: string) => void;
   draft: () => void;
   startId?: string;
   undo: () => string | undefined;
   canUndo: boolean;
-  recovery: React.ReactNode;
 }) {
   const { pending, questions, questionItems, questionText } =
     deriveBrief(state);
@@ -710,7 +708,6 @@ export default function Review({
       <div className="card review-strip">
         <Progress state={state} />
         <div className="buttons">
-          {recovery}
           <HistoryButton state={state} />
           <button
             disabled={!canUndo}

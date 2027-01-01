@@ -69,7 +69,7 @@ try {
     assert.equal(await page.locator(".selected .evidence").innerText(), "No");
     await respond("Yes");
     await click("Apply change");
-    await click("Decision history");
+    await click("Client decision history");
     await page
       .locator("dialog summary")
       .filter({ hasText: "Implement online ordering" })
@@ -81,7 +81,10 @@ try {
       await page.evaluate(() => sessionStorage.getItem("briefready.tab.v1")),
       null,
     );
+    await page.locator(".project-strip button").first().click();
+    await page.getByText("Settings & data", { exact: true }).click();
     await click("Save in tab");
+    await click("Close");
     await click("View brief");
     await click("Edit project title");
     await page.getByLabel("Display name").fill("Florence Bakery");
@@ -98,7 +101,7 @@ try {
     );
     await check("email");
     const downloaded = page.waitForEvent("download");
-    await click("Download Markdown");
+    await click("Download compact Markdown");
     const file = await downloaded;
     const doc = await readFile(await file.path(), "utf8");
     assert.equal(file.suggestedFilename(), "florence-bakery-brief.md");

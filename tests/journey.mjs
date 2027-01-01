@@ -117,8 +117,8 @@ try {
   );
   await shot("brief");
   await p
-    .locator("main")
-    .getByRole("button", { name: "Review", exact: true })
+    .locator("nav")
+    .getByRole("button", { name: /Review/ })
     .click();
   await click("View brief");
   await click("Copy brief");

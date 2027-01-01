@@ -79,7 +79,11 @@ test("long document traces work, labels proposed tests and keeps internal edits 
   assert.match(draft, /Proposed/);
   assert.match(draft, /Unconfirmed/);
   assert.match(draft, /Local customers/);
-  assert.ok(draft.includes(id.slice(0, 8)));
+  assert.ok(!draft.includes(id.slice(0, 8)));
+  assert.match(draft, /Deliverable 1/);
+  assert.ok(
+    markdown(buildDocument(withEdits, "Cafe", true)).includes(id.slice(0, 8)),
+  );
   assert.match(draft, /\[ \] Confirm delivery/);
   assert.doesNotMatch(draft, /PRIVATE/);
   assert.match(

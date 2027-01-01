@@ -36,13 +36,16 @@ try {
   await projects(c);
   await c.getByText("Tab A", { exact: true }).first().waitFor();
   await c.getByText("Tab B", { exact: true }).first().waitFor();
+  await c.locator(".project-actions summary").first().click();
   await click(c, "Rename");
   await c.getByText("Edited project", { exact: true }).first().waitFor();
   await click(c, "Archive");
   await c.getByLabel("Project filter").selectOption("Archived");
+  await c.locator(".project-actions summary").first().click();
   await click(c, "Unarchive");
   await c.getByLabel("Project filter").selectOption("Active");
   await c.getByLabel("Search projects").fill("Edited");
+  await c.locator(".project-actions summary").first().click();
   await click(c, "Delete");
   await c.getByLabel("Search projects").fill("");
   await c.getByText("Tab A", { exact: true }).first().waitFor();

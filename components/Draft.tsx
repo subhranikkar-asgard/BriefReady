@@ -1,6 +1,5 @@
 import { Fragment, useState } from "react";
 import {
-  ArrowLeft,
   ArrowUpRight,
   Download,
   FileText,
@@ -14,8 +13,9 @@ import {
 import { State } from "../lib/contract";
 import { deriveBrief } from "../lib/review";
 import { handoff } from "../lib/handoff";
+import { assess } from "../lib/analysis";
 import { Agreements } from "./Agreement";
-import { Copy, HistoryButton, Progress, Modal } from "./Controls";
+import { Copy, Progress, Modal } from "./Controls";
 import { BriefOverview, categories, jumpTo } from "./BriefOverview";
 
 function Postmark() {
@@ -88,6 +88,7 @@ export default function Draft({ state, back, name, rename }: Props) {
   const [answerIndex, selectAnswer] = useState(0);
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
+  const readiness = assess(state);
   const outstanding = pending.length - questionItems.length;
   return (
     <main className="workspace delivery enter">
@@ -96,18 +97,15 @@ export default function Draft({ state, back, name, rename }: Props) {
           Your <em>brief.</em>
         </h1>
         <div className="buttons">
-          <button onClick={() => back()}>
-            <ArrowLeft /> Review
-          </button>
           <button
             className="download"
             onClick={() => download(title, markdown)}
             disabled={!brief}
-            aria-label="Download Markdown"
-            title="Download client brief as Markdown"
+            aria-label="Download compact Markdown"
+            title="Download compact brief as Markdown"
           >
             <Download />
-            <span>Markdown</span>
+            <span>Compact Markdown</span>
           </button>
           <Copy
             key={mail ? "email" : "brief"}
@@ -117,19 +115,7 @@ export default function Draft({ state, back, name, rename }: Props) {
           />
         </div>
       </div>
-      <Agreements
-        seed={{
-          project: title,
-          scope: sections
-            .filter(([heading]) => heading !== "Open questions")
-            .map(
-              ([heading, rows]) =>
-                heading + "\n" + rows.map((row) => "• " + row).join("\n"),
-            )
-            .join("\n\n"),
-          unresolved: pending.length,
-        }}
-      />
+
       <div className="handoff">
         <aside className="private-rail">
           <BriefOverview
@@ -144,6 +130,10 @@ export default function Draft({ state, back, name, rename }: Props) {
               <ListChecks /> For you
             </div>
             <h2>Freelancer checklist</h2>
+            <small>
+              Copy this list to your task tracker. Checkboxes here are text
+              only.
+            </small>
             <div className="output task-lines">
               {tasks.length
                 ? tasks.map((t, n) => (
@@ -174,7 +164,6 @@ export default function Draft({ state, back, name, rename }: Props) {
                 Continue review <ArrowUpRight />
               </button>
             )}
-            <HistoryButton state={state} />
           </section>
         </aside>
         <section className="card stationery">
@@ -288,12 +277,27 @@ export default function Draft({ state, back, name, rename }: Props) {
             {!pending.length && brief && (
               <div className="paper-end">
                 <Check />
-                Review complete
+                Decisions reviewed
               </div>
             )}
           </div>
         </section>
       </div>
+      <Agreements
+        seed={{
+          project: title,
+          scope: sections
+            .filter(([heading]) => heading !== "Open questions")
+            .map(
+              ([heading, rows]) =>
+                heading + "\n" + rows.map((row) => "• " + row).join("\n"),
+            )
+            .join("\n\n"),
+          unresolved: pending.length,
+          blockers: readiness.blockers.length,
+          draft: !!pending.length || readiness.score !== 100,
+        }}
+      />
       {editing && (
         <Modal title="Project title" close={() => setEditing(false)}>
           <form

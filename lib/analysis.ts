@@ -141,8 +141,8 @@ export function assess(state: State) {
         ? "Delivery depends on a client-supplied input."
         : "The client will supply a representative example for acceptance testing.";
     const blocking =
-      m.blocking ??
-      (item.status === "pending" &&
+      item.status === "pending" &&
+      (m.blocking ??
         (conflict ||
           item.priority === "timing" ||
           item.priority === "scope" ||

@@ -4,7 +4,11 @@ import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 
 const engine = process.argv[2] || "chromium";
-const browser = await { chromium, firefox, webkit }[engine].launch();
+const browser = await { chromium, firefox, webkit }[engine].launch(
+  engine === "chromium" && process.env.CHROME_CHANNEL
+    ? { channel: process.env.CHROME_CHANNEL }
+    : {},
+);
 console.log(engine, browser.version());
 try {
   const page = await browser.newPage({
@@ -50,7 +54,7 @@ try {
   if (await page.locator(".switch-mode").count())
     await page.locator(".switch-mode").click();
   await scan("request");
-  await page.locator(".project-strip button").first().tap();
+  await click("More examples");
   await click("Try restaurant tutorial");
   const saved = () =>
     page.locator(".save-state").filter({ hasText: /Saved/ }).waitFor();
@@ -107,10 +111,45 @@ try {
   assert.match(body, /No online payments/);
   assert.match(body, /launch date/i);
   const download = page.waitForEvent("download");
-  await click("Download Markdown");
+  await click(
+    process.env.ROLLBACK_SITE
+      ? "Download Markdown"
+      : "Download compact Markdown",
+  );
   const markdown = await readFile(await (await download).path(), "utf8");
   assert.match(markdown, /No online payments/);
   assert.match(markdown, /₹40,000/);
+  if (!process.env.ROLLBACK_SITE) {
+    await click("Edit & export");
+    await page.getByLabel("Document title").waitFor();
+    assert.equal(
+      await page.locator("iframe,article.print-document").count(),
+      0,
+    );
+    const file = page.waitForEvent("download", { timeout: 55000 });
+    await click("Download PDF");
+    assert.equal(
+      (await readFile(await (await file).path())).subarray(0, 5).toString(),
+      "%PDF-",
+    );
+    await click("Preview document");
+    assert.match(
+      await page.locator("article.print-document").innerText(),
+      /No online payments/,
+    );
+    await scan("export");
+    assert.ok(
+      await page
+        .locator(".export-center")
+        .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+    );
+    await click("Close preview");
+    assert.equal(
+      await page.locator("iframe,article.print-document").count(),
+      0,
+    );
+    await click("Close");
+  }
   if (engine === "chromium" && !process.env.SITE?.startsWith("https:")) {
     await page.evaluate(() =>
       sessionStorage.setItem("briefready.tab.v1", "broken"),
@@ -133,7 +172,12 @@ try {
         throw new DOMException("Full", "QuotaExceededError");
       };
     });
+    if (!process.env.ROLLBACK_SITE) {
+      await page.locator(".project-strip button").first().click();
+      await page.getByText("Settings & data", { exact: true }).click();
+    }
     await click("Save in tab");
+    if (!process.env.ROLLBACK_SITE) await click("Close");
     await page
       .getByText(/Tab storage is unavailable/)
       .first()

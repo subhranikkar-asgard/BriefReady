@@ -101,7 +101,7 @@ export function Progress({ state }: { state: State }) {
     <div className="progress-wrap">
       <div className="row">
         <span aria-live="polite">
-          {reviewed} of {total} reviewed · {approved} approved
+          {reviewed} of {total} reviewed decisions · {approved} approved
         </span>
         <b>{percent}%</b>
       </div>
@@ -128,10 +128,10 @@ export function HistoryButton({ state }: { state: State }) {
     <>
       <button disabled={!entries.length} onClick={() => show(true)}>
         <History />
-        Decision history
+        Client decision history
       </button>
       {open && (
-        <Modal title="Decision history" close={() => show(false)}>
+        <Modal title="Client decision history" close={() => show(false)}>
           <p>
             Review the original words and later replies. This history stays out
             of the client brief.

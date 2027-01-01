@@ -5,8 +5,6 @@ import {
   Command,
   Folders,
   SlidersHorizontal,
-  Sun,
-  Moon,
   Redo2,
   Undo2,
   FileDown,
@@ -38,6 +36,7 @@ const tools = [
 ];
 type Props = {
   db: Projects;
+  recovery: React.ReactNode;
   state: State;
   name: string;
   busy: boolean;
@@ -48,6 +47,7 @@ type Props = {
 };
 export default function Studio({
   db,
+  recovery,
   state,
   name,
   busy,
@@ -58,19 +58,10 @@ export default function Studio({
 }: Props) {
   const [tab, go] = useState(""),
     [collapsed, fold] = useState(false),
-    [query, search] = useState(""),
-    [dark, theme] = useState(false);
+    [query, search] = useState("");
   const review = !!state.sources.original;
   const available = review ? tools : ["Projects"];
-  useEffect(() => {
-    try {
-      if (localStorage.getItem("briefready.theme") === "dark") {
-        document.documentElement.classList.add("night");
-        const t = requestAnimationFrame(() => theme(true));
-        return () => cancelAnimationFrame(t);
-      }
-    } catch {}
-  }, []);
+
   useEffect(() => {
     function hotkey(e: KeyboardEvent) {
       if (
@@ -175,18 +166,6 @@ export default function Studio({
             Commands · Ctrl / ⌘ K
           </span>
         </button>
-        <button
-          aria-label={dark ? "Light mode" : "Dark mode"}
-          onClick={() => {
-            theme(!dark);
-            document.documentElement.classList.toggle("night", !dark);
-            try {
-              localStorage.setItem("briefready.theme", dark ? "light" : "dark");
-            } catch {}
-          }}
-        >
-          {dark ? <Sun /> : <Moon />}
-        </button>
       </div>
       {db.notice && (
         <span className="toast" role="status">
@@ -233,27 +212,35 @@ export default function Studio({
           }
           close={close}
         >
-          <div className={"studio" + (collapsed ? " compact" : "")}>
-            <div className="rail">
-              <button
-                aria-label="Toggle sidebar"
-                aria-expanded={!collapsed}
-                onClick={() => fold(!collapsed)}
-              >
-                {collapsed ? <ChevronRight /> : <ChevronLeft />}
-              </button>
-              {!collapsed &&
-                available.map((t) => (
-                  <button
-                    key={t}
-                    aria-pressed={t === tab}
-                    onClick={() => go(t)}
-                  >
-                    {t}
-                  </button>
-                ))}
-              {review && undo}
-            </div>
+          <div
+            className={
+              tab === "Commands"
+                ? "studio commands"
+                : "studio" + (collapsed ? " compact" : "")
+            }
+          >
+            {tab !== "Commands" && (
+              <div className="rail">
+                <button
+                  aria-label="Toggle sidebar"
+                  aria-expanded={!collapsed}
+                  onClick={() => fold(!collapsed)}
+                >
+                  {collapsed ? <ChevronRight /> : <ChevronLeft />}
+                </button>
+                {!collapsed &&
+                  available.map((t) => (
+                    <button
+                      key={t}
+                      aria-pressed={t === tab}
+                      onClick={() => go(t)}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                {review && undo}
+              </div>
+            )}
             <Suspense
               fallback={<div className="skeleton" aria-label="Loading tools" />}
             >
@@ -282,10 +269,10 @@ export default function Studio({
                     ))}
                   <h3>Quick guide</h3>
                   <p>
-                    Create a project or try the isolated restaurant tutorial in
-                    Projects. Analyse the request, review the highlighted
-                    quotes, then open Edit & export to prepare a client
-                    document.
+                    Create a project or try the isolated restaurant tutorial
+                    under Request → More examples. Analyse the request, review
+                    the highlighted quotes, then open Edit & export to prepare a
+                    client document.
                   </p>
                   <p>
                     Ctrl or ⌘ + K opens commands. Ctrl or ⌘ + Z undoes an edit.
@@ -293,7 +280,7 @@ export default function Studio({
                   </p>
                 </div>
               ) : tab === "Projects" ? (
-                <Library db={db} close={close} />
+                <Library recovery={recovery} db={db} close={close} />
               ) : tab === "Versions" ? (
                 <Versions db={db} close={close} />
               ) : tab === "Export center" ? (

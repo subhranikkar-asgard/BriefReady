@@ -84,10 +84,12 @@ try {
     .first()
     .selectOption("Confirmed");
   await click("Export center");
+  await p.getByText("Customize sections", { exact: true }).click();
   const outstanding = p
-    .locator("details")
-    .filter({ hasText: "Outstanding questions" })
-    .first();
+    .locator(".customize details")
+    .filter({
+      has: p.locator("summary").filter({ hasText: /^Outstanding questions/ }),
+    });
   await outstanding.locator("summary").click();
   await outstanding.locator("input[type=checkbox]").uncheck();
   await p

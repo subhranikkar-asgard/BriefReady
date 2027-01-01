@@ -7,7 +7,6 @@ import {
   Pencil,
   Plus,
   Upload,
-  BookOpen,
 } from "lucide-react";
 import {
   blank,
@@ -21,13 +20,14 @@ import {
 } from "../lib/projects";
 import type { Projects } from "./useProjects";
 import { draftKey } from "../lib/session";
-export const restaurant =
-  "Build a restaurant site under ₹40,000. No online payments. Every booking needs a prepaid deposit online. We need it soon.";
+
 export default function Library({
   db,
+  recovery,
   close,
 }: {
   db: Projects;
+  recovery: React.ReactNode;
   close: () => void;
 }) {
   const [search, find] = useState(""),
@@ -54,18 +54,14 @@ export default function Library({
       wait(false);
     }
   }
-  function create(sample = false) {
+  function create() {
     void run(async () => {
       await db.flush();
       const p = blank();
-      if (sample) {
-        p.data.name = "Sample · Restaurant";
-        p.data.text = restaurant;
-      } else {
-        const n = prompt("Project name", "Untitled project")?.trim();
-        if (!n) return;
-        p.data.name = n.slice(0, 74);
-      }
+
+      const n = prompt("Project name", "Untitled project")?.trim();
+      if (!n) return;
+      p.data.name = n.slice(0, 74);
       await db.store(p);
       close();
     });
@@ -97,10 +93,7 @@ export default function Library({
           <Plus />
           New project
         </button>
-        <button onClick={() => create(true)}>
-          <BookOpen />
-          Try restaurant tutorial
-        </button>
+
         <label className="file-btn">
           <Upload size={16} /> Import JSON
           <input
@@ -228,85 +221,109 @@ export default function Library({
             {new Date(p.updated).toLocaleString()} · {p.data.state.items.length}{" "}
             items · {p.versions.length} versions
           </small>
-          <div className="cluster">
-            {(
-              [
-                "Rename",
-                "Duplicate",
-                p.archived ? "Unarchive" : "Archive",
-                "Export JSON",
-                "Delete",
-              ] as const
-            ).map((label, i) => {
-              const Icon = [Pencil, Copy, Archive, Download, Trash2][i];
-              return (
-                <button
-                  key={label}
-                  onClick={() =>
-                    run(async () => {
-                      await db.flush();
-                      const current = db.base?.id === p.id;
-                      const record = migrate(await library.projects.get(p.id));
-                      if (record.rev !== p.rev) throw new Conflict();
-                      if (i === 0) {
-                        const name = prompt(
-                          "Rename project",
-                          titleOf(p),
-                        )?.trim();
-                        if (name)
+          <details
+            className="project-actions"
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && e.currentTarget.open) {
+                e.preventDefault();
+                e.stopPropagation();
+                e.currentTarget.open = false;
+                e.currentTarget.querySelector("summary")?.focus();
+              }
+            }}
+          >
+            <summary>Project actions</summary>
+            <div className="cluster">
+              {(
+                [
+                  "Rename",
+                  "Duplicate",
+                  p.archived ? "Unarchive" : "Archive",
+                  "Export JSON",
+                  "Delete",
+                ] as const
+              ).map((label, i) => {
+                const Icon = [Pencil, Copy, Archive, Download, Trash2][i];
+                return (
+                  <button
+                    key={label}
+                    onClick={() =>
+                      run(async () => {
+                        await db.flush();
+                        const current = db.base?.id === p.id;
+                        const record = migrate(
+                          await library.projects.get(p.id),
+                        );
+                        if (record.rev !== p.rev) throw new Conflict();
+                        if (i === 0) {
+                          const name = prompt(
+                            "Rename project",
+                            titleOf(p),
+                          )?.trim();
+                          if (name)
+                            await db.store(
+                              {
+                                ...p,
+                                data: { ...p.data, name: name.slice(0, 74) },
+                              },
+                              current,
+                            );
+                        }
+                        if (i === 1)
                           await db.store(
                             {
                               ...p,
-                              data: { ...p.data, name: name.slice(0, 74) },
+                              id: crypto.randomUUID(),
+                              rev: 0,
+                              archived: false,
+                              data: {
+                                ...p.data,
+                                name: ("Copy · " + titleOf(p)).slice(0, 74),
+                              },
                             },
+                            false,
+                          );
+                        if (i === 2)
+                          await db.store(
+                            { ...p, archived: !p.archived },
                             current,
                           );
-                      }
-                      if (i === 1)
-                        await db.store(
-                          {
-                            ...p,
-                            id: crypto.randomUUID(),
-                            rev: 0,
-                            archived: false,
-                            data: {
-                              ...p.data,
-                              name: ("Copy · " + titleOf(p)).slice(0, 74),
-                            },
-                          },
-                          false,
-                        );
-                      if (i === 2)
-                        await db.store(
-                          { ...p, archived: !p.archived },
-                          current,
-                        );
-                      if (i === 3) downloadJSON(record);
-                      if (
-                        i === 4 &&
-                        confirm(
-                          "Delete “" +
-                            titleOf(p) +
-                            "” and all its versions from this device?",
-                        )
-                      ) {
-                        await removeProject(p);
-                        if (current) db.select();
-                        db.notify("Project deleted");
-                      }
-                    })
-                  }
-                >
-                  <Icon />
-                  {label}
-                </button>
-              );
-            })}
-          </div>
+                        if (i === 3) downloadJSON(record);
+                        if (
+                          i === 4 &&
+                          confirm(
+                            "Delete “" +
+                              titleOf(p) +
+                              "” and all its versions from this device?",
+                          )
+                        ) {
+                          await removeProject(p);
+                          if (current) db.select();
+                          db.notify("Project deleted");
+                        }
+                      })
+                    }
+                  >
+                    <Icon />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </details>
         </div>
       ))}
       <details>
         <summary>Settings & data</summary>
+        {recovery && (
+          <>
+            <p>
+              Autosave keeps this project in this browser. Save in tab adds a
+              separate recovery copy of this review until the tab closes.
+            </p>
+            {recovery}
+          </>
+        )}
         <p>
           JSON backups include sources, decision history, private notes and
           versions. Signed agreements and signing keys are kept separately under

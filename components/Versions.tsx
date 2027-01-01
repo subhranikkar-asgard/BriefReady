@@ -1,3 +1,4 @@
+import { HistoryButton } from "./Controls";
 import { useState } from "react";
 import { compare } from "../lib/analysis";
 import { checkpoint } from "../lib/projects";
@@ -129,6 +130,7 @@ export function Versions({ db, close }: { db: Projects; close: () => void }) {
       ) : (
         <p>Save your first named version to compare future changes.</p>
       )}
+      <HistoryButton state={p.data.state} />
       <h3>Reviewer activity</h3>
       <p>Reviewer decisions are separate from signed agreements.</p>
       {p.data.state.events

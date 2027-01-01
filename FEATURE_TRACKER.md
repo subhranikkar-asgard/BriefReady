@@ -1,4 +1,8 @@
-# BriefReady · Product and experience verification
+# BriefReady · Feature tracker
+
+See [current stabilization results](STABILIZATION.md) for BR-01 through BR-08, UX-01 through UX-21 and DOC-01. The old embedded preview failed production CSP. Prior export results below apply only to the earlier build. The current UI is crimson light only.
+
+## Archived assessment · eaf88d5 · 31 December 2026
 
 This pre-release assessment covers BriefReady_01-05.html, categories 1–5, using cfc92ef as the baseline. All 74 items are mapped below. Verified means the stated behaviour was observed in the indicated test or targeted check. Implemented indicates a remaining verification limit. Other tracking states are Pending, In Progress and Blocked.
 

@@ -95,7 +95,7 @@ try {
   assert.equal(await copy(), await doc.innerText());
   assert.ok((await copy()).includes(decision));
   const downloaded = p.waitForEvent("download");
-  await click("Download Markdown");
+  await click("Download compact Markdown");
   const file = await downloaded;
   assert.ok((await readFile(await file.path(), "utf8")).includes(decision));
   await click("Client brief");

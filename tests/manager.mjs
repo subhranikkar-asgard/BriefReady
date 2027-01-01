@@ -14,16 +14,23 @@ const shot = (name) =>
 try {
   p.setDefaultTimeout(30000);
   p.on("dialog", (d) => d.accept());
+  await p.emulateMedia({ colorScheme: "dark" });
+  await p.addInitScript(() => localStorage.setItem("briefready.theme", "dark"));
   await p.goto(process.env.SITE || "http://127.0.0.1:3123", {
     waitUntil: "networkidle",
     timeout: 60000,
   });
   await p.keyboard.press("Control+k");
   await label("Search commands").fill("proj");
+  assert.equal(await p.locator(".rail").count(), 0);
+  await click("Projects");
+  await p.locator(".rail").waitFor();
   await p.keyboard.press("Escape");
-  await click("Dark mode");
-  await shot("dark");
-  await click("Light mode");
+  assert.equal(
+    await p.locator(".night,button[aria-label='Dark mode']").count(),
+    0,
+  );
+  await shot("light-on-dark-os");
   await click("Try bakery example");
   await click("Analyse request");
   await click("Manage scope");
@@ -51,6 +58,12 @@ try {
   await p.locator(".studio-body input[type=checkbox]").first().check();
   await shot("links");
   await click("Risks");
+  const riskItems = p.getByLabel("Assumption status");
+  await riskItems.first().waitFor();
+  const n = await riskItems.count();
+  await label("Show all requirements").check();
+  assert.ok((await riskItems.count()) > n);
+  await label("Show all requirements").uncheck();
   await label("Assumption status").selectOption("Rejected");
   await click("Versions");
   await label("Version name").fill("First");

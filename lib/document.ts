@@ -1,4 +1,4 @@
-import { literal } from "./handoff";
+import { literal, handoff } from "./handoff";
 import type { State } from "./contract";
 import { deriveBrief } from "./review";
 import { assess } from "./analysis";
@@ -22,25 +22,63 @@ export function buildDocument(state: State, name: string, internal = false) {
     );
   const section = (title: string) =>
     list([...(base.sections.find(([t]) => t === title)?.[1] ?? [])]);
-  const title = d[key + "title"]?.trim() || name || "Project brief";
+  const title = d[key + "title"]?.trim() || handoff(base, name).title;
   const brand = d[key + "brand"]?.trim() || "BriefReady";
   const pending = base.pending.filter((i) => !base.questionItems.includes(i));
-  const goal = base.tasks[0] || "Project goal awaiting approval.";
+  const ref = (id: string) =>
+    internal
+      ? id.slice(0, 8)
+      : "Deliverable " + (work.findIndex((r) => r.id === id) + 1);
+  const measures = (field: "metric" | "criterion") => {
+    const groups = new Map<string, string[]>();
+    for (const r of work) {
+      const value =
+        (field === "criterion"
+          ? r.m.agreed
+            ? "Agreed"
+            : "Proposed"
+          : "To validate") +
+        " — " +
+        r[field];
+      // Only deduplicate identical defaults. Preserve explicitly authored tests separately.
+      const key =
+        r.m[field] !== undefined ||
+        (field === "criterion" && r.m.agreed) ||
+        internal
+          ? ref(r.id) + " · " + value
+          : value;
+      const ids = groups.get(key) ?? [];
+      ids.push(ref(r.id));
+      groups.set(key, ids);
+    }
+    return list(
+      [...groups].map(([text, ids]) =>
+        text.startsWith(ids[0] + " · ")
+          ? text
+          : (ids.length === work.length && ids.length > 1
+              ? "All deliverables"
+              : ids.join(", ")) +
+            " · " +
+            text,
+      ),
+    );
+  };
+  const count = (n: number, noun: string) =>
+    n + " " + noun + (n === 1 ? "" : "s");
   const proposed = work.filter((r) => r.m.assumption !== "Rejected");
   // Construct client content only from the listed fields. Never spread an entire review or its history into output.
   const sections: [string, string][] = [
     [
       "Executive summary",
-      goal +
-        " " +
-        base.tasks.length +
-        " reviewed deliverable(s). " +
-        base.questions.length +
-        " open question(s).",
+      [
+        count(base.tasks.length, "reviewed deliverable"),
+        count(base.questions.length, "outstanding question"),
+        count(pending.length, "other pending decision"),
+      ].join(" · "),
     ],
-    ["Project overview", goal],
-    ["Business objectives", "To confirm with the client."],
-    ["Target audience", "To confirm with the client."],
+    ["Project overview", ""],
+    ["Business objectives", ""],
+    ["Target audience", ""],
     ["Project scope", section("Agreed work")],
     ["Functional requirements", category("Functional")],
     ["Non-functional requirements", category("Non-functional")],
@@ -48,26 +86,11 @@ export function buildDocument(state: State, name: string, internal = false) {
     [
       "Project deliverables",
       base.taskItems
-        .map((i) => "[ ] " + i.statement + "  ·  " + i.id.slice(0, 8))
+        .map((i) => "[ ] " + ref(i.id) + " · " + i.statement)
         .join("\n"),
     ],
-    [
-      "Acceptance criteria",
-      list(
-        work.map(
-          (r) =>
-            r.id.slice(0, 8) +
-            " · " +
-            (r.m.agreed ? "Agreed" : "Proposed") +
-            " — " +
-            r.criterion,
-        ),
-      ),
-    ],
-    [
-      "Success metrics",
-      list(work.map((r) => r.id.slice(0, 8) + " · To validate — " + r.metric)),
-    ],
+    ["Acceptance criteria", measures("criterion")],
+    ["Success metrics", measures("metric")],
     [
       "Dependencies",
       [
@@ -75,7 +98,7 @@ export function buildDocument(state: State, name: string, internal = false) {
         ...work.flatMap((r) =>
           r.links.map(
             (id) =>
-              r.id.slice(0, 8) +
+              ref(r.id) +
               " requires " +
               (approved.find((x) => x.id === id)?.item.statement ??
                 "an input pending confirmation"),
@@ -113,23 +136,13 @@ export function buildDocument(state: State, name: string, internal = false) {
             ...new Set(approved.filter((r) => r.concern).map((r) => r.concern)),
           ]),
     ],
-    [
-      "Out-of-scope items",
-      [
-        section("Exclusions"),
-        ...rows
-          .filter((r) => r.m.level === "Won't Have" && r.item.kind === "work")
-          .map((r) => "Deferred · " + r.item.statement),
-      ]
-        .filter(Boolean)
-        .join("\n"),
-    ],
+    ["Out-of-scope items", section("Exclusions")],
     ["Outstanding questions", base.questionText],
     [
       "Pending decisions",
       pending.length
-        ? pending.length +
-          " additional items awaiting review. They are excluded from commitments."
+        ? count(pending.length, "additional item") +
+          " awaiting review. Only approved work is in scope."
         : "",
     ],
     [
@@ -184,7 +197,20 @@ export function buildDocument(state: State, name: string, internal = false) {
       id,
       heading,
       body: d[id] ?? (body || "None recorded."),
-      hidden: d[id + ".hide"] === "yes",
+      hidden:
+        d[id + ".hide"] === "yes" ||
+        (d[id + ".hide"] !== "no" &&
+          d[id] === undefined &&
+          (!body ||
+            ([
+              "Project scope",
+              "Functional requirements",
+              "Non-functional requirements",
+              "Technical requirements",
+            ].includes(heading) &&
+              !internal &&
+              d[key + "Project deliverables.hide"] !== "yes" &&
+              d[key + "Project deliverables"] === undefined))),
       generated: body,
     };
   });

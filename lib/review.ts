@@ -300,6 +300,18 @@ export function deriveBrief(s: State) {
   }));
   const work = section("Agreed work", "work");
   const tasks = work[1];
+  const exclusions = section("Exclusions", "exclusion");
+  for (const i of s.items) {
+    if (
+      i.status === "approved" &&
+      i.kind === "work" &&
+      s.details?.[i.id]?.level === "Won't Have" &&
+      safe(i, s)
+    ) {
+      exclusions[1].push("Deferred · " + i.statement);
+      exclusions[2].push(i.id);
+    }
+  }
   const constraints = section("Constraints", "constraint");
   for (const item of s.items) {
     if (item.requirement && item.disposition && item.status === "rejected") {
@@ -312,7 +324,7 @@ export function deriveBrief(s: State) {
       work,
       section("Client to provide", "dependency"),
       section("Final approval", "approval"),
-      section("Exclusions", "exclusion"),
+      exclusions,
       constraints,
       ["Open questions", questions, questionItems.map((i) => i.id)],
     ] as const

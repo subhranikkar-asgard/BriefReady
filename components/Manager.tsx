@@ -86,6 +86,23 @@ function SortQuestion({
     </div>
   );
 }
+function RequirementGroup({
+  initiallyOpen,
+  children,
+}: {
+  initiallyOpen: boolean;
+  children: React.ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(initiallyOpen);
+  return (
+    <details
+      open={expanded}
+      onToggle={(e) => setExpanded(e.currentTarget.open)}
+    >
+      {children}
+    </details>
+  );
+}
 export function Manager({
   tab,
   state,
@@ -109,8 +126,17 @@ export function Manager({
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   );
+  const risk = tab === "Risks";
+  const [allRisks, showAllRisks] = useState(false);
   const results = rows.filter(
     (r) =>
+      (!risk ||
+        allRisks ||
+        r.concern ||
+        r.links.length ||
+        r.item.kind === "dependency" ||
+        r.m.assumption ||
+        r.suggested) &&
       (filter === "All" ||
         r.item.status === filter ||
         r.item.kind === filter ||
@@ -156,8 +182,9 @@ export function Manager({
           <div>
             <h3>Project readiness</h3>
             <p>
-              Each passed check adds 12.5 points, rounded once. Without active
-              work the score stays at zero.
+              Readiness checks scope, acceptance, dependencies and risks beyond
+              reviewed decisions. Each passed check adds 12.5 points, rounded
+              once. Without active work the score stays at zero.
             </p>
             <small>
               {state.mode ?? "Review"} · {rows.length} items · {blockers.length}{" "}
@@ -384,7 +411,7 @@ export function Manager({
       </div>
     );
   }
-  const risk = tab === "Risks";
+
   function bulk(type: "approve" | "reject") {
     const items = results.filter(
       (r) =>
@@ -459,6 +486,16 @@ export function Manager({
           Clear filters
         </button>
       </div>
+      {risk && (
+        <label>
+          <input
+            type="checkbox"
+            checked={allRisks}
+            onChange={(e) => showAllRisks(e.target.checked)}
+          />{" "}
+          Show all requirements
+        </label>
+      )}
       {!risk && (
         <div className="cluster">
           <button
@@ -480,10 +517,26 @@ export function Manager({
         </div>
       )}
       {!results.length && (
-        <p>No matching requirements. Clear filters or add an item in Review.</p>
+        <p>
+          {risk && !allRisks
+            ? "No matching risks or dependencies. Show all requirements to review other assumptions."
+            : "No matching requirements. Clear filters or add an item in Review."}
+        </p>
       )}
       {[...new Set(results.map(grouping))].map((g) => (
-        <details open key={g}>
+        <RequirementGroup
+          key={JSON.stringify([group, g, filter, !!q, allRisks])}
+          initiallyOpen={
+            risk ||
+            !!q ||
+            filter !== "All" ||
+            results.some(
+              (r) =>
+                grouping(r) === g &&
+                (r.item.status === "pending" || blockers.includes(r)),
+            )
+          }
+        >
           <summary>
             {g} · {results.filter((r) => grouping(r) === g).length}
           </summary>
@@ -501,12 +554,14 @@ export function Manager({
                       : "Inferred suggestion"}
                   </small>
                   <b>{m.followUp || item.question || item.statement}</b>
-                  {item.evidence.map((s, i) => (
-                    <blockquote key={i}>{s.quote}</blockquote>
-                  ))}
-                  <p>
-                    {r.confidence} {r.question && r.why}
-                  </p>
+                  <details>
+                    <summary>Evidence & rationale</summary>
+                    {item.evidence.map((s, i) => (
+                      <blockquote key={i}>{s.quote}</blockquote>
+                    ))}
+                    <p>{r.confidence}</p>
+                  </details>
+                  {r.question && <p>{r.why}</p>}
                   {r.duplicate && (
                     <p>Possible duplicate · {r.duplicate.statement}</p>
                   )}
@@ -644,7 +699,7 @@ export function Manager({
                 </div>
               );
             })}
-        </details>
+        </RequirementGroup>
       ))}
     </div>
   );
