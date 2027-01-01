@@ -12,7 +12,9 @@ const serverReady = new Promise((resolve, reject) => {
   });
   server.on("exit", () => reject(Error("Test server exited")));
 });
-const browser = await chromium.launch();
+const browser = await chromium.launch(
+  process.env.CHROME_CHANNEL ? { channel: process.env.CHROME_CHANNEL } : {},
+);
 try {
   await serverReady;
   const page = await browser.newPage();
@@ -43,6 +45,34 @@ try {
   await page.getByText("Use local rules instead").click();
   await page.locator(".requirements").waitFor();
   assert.equal(calls, 2);
+  const failed = await browser.newPage();
+  const originalText = "Build a florist website.";
+  await failed.goto("http://127.0.0.1:3124", { waitUntil: "networkidle" });
+  await failed.locator("#message").fill(originalText);
+  let invalid = 0;
+  await failed.route("**/api/analyze", (route) =>
+    ++invalid === 1
+      ? route.fulfill({ status: 504, json: { error: { code: "timeout" } } })
+      : route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: "{",
+        }),
+  );
+  await failed.getByRole("button", { name: "Analyse request" }).click();
+  await failed.getByText(/Analysis timed out/).waitFor();
+  await failed.getByRole("button", { name: "Retry" }).click();
+  await failed.getByText(/Could not verify the response/).waitFor();
+  assert.equal(await failed.locator("#message").inputValue(), originalText);
+  assert.equal(await failed.locator(".reviewing").count(), 0);
+  await failed.getByRole("button", { name: "Review manually" }).click();
+  await failed
+    .locator(".next-decision")
+    .filter({ hasText: /Manual/ })
+    .waitFor();
+  console.log(
+    "Simulated timeout, malformed JSON, retry and manual recovery passed",
+  );
   // A transport that ignores cancellation must not replace a newer review.
   const stale = await browser.newPage();
   stale.setDefaultTimeout(6000);

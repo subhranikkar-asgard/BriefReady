@@ -1,4 +1,11 @@
 import {
+  indic,
+  nativeBudget,
+  nativeTiming,
+  nativeNegative,
+  nativePayment,
+} from "./language";
+import {
   Candidate,
   Item,
   Span,
@@ -37,7 +44,7 @@ export function locate(text: string, q: string) {
 }
 export function clauses(text: string) {
   return Array.from(
-    text.matchAll(/(?:[^.!?;\n]|(?<=\d)\.(?=\d))+[.!?;]*/g),
+    text.matchAll(/(?:[^.!?;।\n]|(?<=\d)\.(?=\d))+[.!?;।]*/g),
     (m) =>
       span(
         text,
@@ -231,6 +238,7 @@ export function verify(
   if (
     c.kind === "exclusion" &&
     !negative.test(context) &&
+    !nativeNegative.test(context) &&
     !/\bonly\b/i.test(context)
   )
     return ["No explicit exclusion found."];
@@ -411,6 +419,19 @@ export function prepare(text: string, models?: Candidate[]) {
         ),
       );
     }
+    if (indic.test(q) && !tentative.test(q)) {
+      if (nativeNegative.test(q) || negative.test(q)) add("exclusion");
+      else if (
+        nativeBudget.test(q) ||
+        nativeTiming.test(q) ||
+        /সেকেন্ড|सेकंड|सेकेंड/.test(q)
+      )
+        add("constraint", q, null, nativeTiming.test(q) ? "timing" : "scope");
+      else if (/দেবেন|সরবরাহ করবেন|प्रदान करेगा|देगा/.test(q))
+        add("dependency", q, null, "dependency");
+      else add("work");
+      continue;
+    }
     if (/^(?:we need it |launch )?(?:soon|asap|urgently)[.!]?$/i.test(q)) {
       add(
         "unclear",
@@ -522,6 +543,47 @@ const extraScope =
 export function checkRequirements(text: string, extracted: Item[]) {
   let items = [...extracted];
   const source = clauses(text);
+  // Timing alone is not evidence that the client must supply anything.
+  items = items.filter(
+    (i) =>
+      !(
+        i.kind === "dependency" &&
+        /\b(asap|as soon as possible|urgent(?:ly)?)\b/i.test(
+          i.statement + " " + i.quotes.join(" "),
+        ) &&
+        !duty.test(i.quotes.join(" ")) &&
+        /\b(build|launch|deliver|complete|finish|publish)\b/i.test(i.statement)
+      ),
+  );
+  const localPayments = source.filter(
+    (s) => nativePayment.test(s.quote) && !tentative.test(s.quote),
+  );
+  const positive = localPayments.find(
+    (s) => !nativeNegative.test(s.quote) && !negative.test(s.quote),
+  );
+  const opposed = localPayments.find(
+    (s) => nativeNegative.test(s.quote) || negative.test(s.quote),
+  );
+  if (positive && opposed && indic.test(positive.quote + opposed.quote)) {
+    items = items.filter(
+      (i) => !i.evidence.some((e) => localPayments.some((p) => touches(e, p))),
+    );
+    items.unshift(
+      make(
+        {
+          kind: "conflict",
+          topic: "Online payments",
+          priority: "scope",
+          statement: "Conflicting online payment requirements",
+          question:
+            "Should we accept online payments at checkout or exclude online payments?",
+          quotes: [opposed.quote, positive.quote],
+        },
+        text,
+        [opposed, positive],
+      ),
+    );
+  }
   const pairs: [RegExp, RegExp, string, string][] = [
     [
       /\b(?:no|without|exclude|do not (?:add|require)) (?:a )?(?:user )?(?:log[ -]?in|accounts?|sign[ -]?in)\b/i,
@@ -530,16 +592,22 @@ export function checkRequirements(text: string, extracted: Item[]) {
       "Should customers need an account to use the service, or can they continue without signing in?",
     ],
     [
-      /\b(?:no|without|exclude|disable) online payments?\b/i,
-      /\b(?:prepaid|pay(?:ment)? online|online deposits?|online payments? (?:are )?required|deposit online)\b/i,
+      /\b(?:no|without|exclude|disable|never|do not|don.t|must not|cannot|can.t)(?: (?:accept|allow|enable|take|require|support|use|offer|any))? (?:online payments?|payments? online|pay online|online checkout)\b|\bonline payments? (?:are )?(?:not allowed|disabled|prohibited)\b/i,
+      /\b(?:prepaid (?:online )?deposit|pay(?:ments?)? online|online deposits?|online payments? (?:are )?(?:mandatory|required)|(?:accept|allow|enable|take|require|support|offer) online payments?|deposit online)\b/i,
       "Online payments",
       "Should bookings require a prepaid online deposit, or should all payments happen in person?",
     ],
   ];
   for (const [no, yes, topic, question] of pairs) {
     const a = source.find((s) => no.test(s.quote)),
-      b = source.find((s) => yes.test(s.quote) && !no.test(s.quote));
-    if (!a || !b) continue;
+      b = source.find(
+        (s) =>
+          yes.test(s.quote) &&
+          !no.test(s.quote) &&
+          !tentative.test(s.quote) &&
+          !negative.test(s.quote),
+      );
+    if (!a || !b || tentative.test(a.quote)) continue;
     items = items.filter(
       (i) =>
         !i.evidence.some((e) => touches(e, a) || touches(e, b)) &&
@@ -561,7 +629,10 @@ export function checkRequirements(text: string, extracted: Item[]) {
           statement:
             "These instructions require and exclude the same capability.",
           quotes: [a.quote, b.quote],
-          question,
+          question:
+            topic === "Online payments" && !/deposit/i.test(b.quote)
+              ? "Should we accept online payments at checkout or exclude online payments?"
+              : question,
           priority: "scope",
         },
         text,
@@ -569,7 +640,67 @@ export function checkRequirements(text: string, extracted: Item[]) {
       ),
     );
   }
+  // Only merge standalone requests. Preserve qualified forms and all source spans.
+  const forms = source.filter(({ quote }) =>
+    /^(?:(?:we (?:also )?(?:need|want)|add|include|create|build|provide|please add) )?(?:a |the )?(?:contact (?:us )?form|form for (?:customers|visitors|users) to contact us|form to contact us)[.!;]*$/i.test(
+      quote,
+    ),
+  );
+  if (forms.length > 1) {
+    const related = (i: Item) =>
+      i.kind === "work" &&
+      i.evidence.length > 0 &&
+      i.evidence.every((e) => forms.some((f) => touches(f, e)));
+    const at = items.findIndex(related);
+    items = items.filter((i) => !related(i));
+    items.splice(
+      at < 0 ? items.length : at,
+      0,
+      make(
+        {
+          kind: "work",
+          topic: "Contact form",
+          statement: forms[0].quote,
+          priority: "scope",
+          question: null,
+          quotes: forms.map((f) => f.quote),
+        },
+        text,
+        forms,
+      ),
+    );
+  }
   for (const s of source) {
+    if (
+      /\b(?:load|respond|response time|latency)\b/i.test(s.quote) &&
+      /\b(?:under|below|less than|at most|within)\s*\d+(?:\.\d+)?\s*(?:seconds?|ms|milliseconds?)\b/i.test(
+        s.quote,
+      ) &&
+      !tentative.test(s.quote) &&
+      !negative.test(s.quote)
+    ) {
+      const supported = items.find(
+        (i) =>
+          (i.kind === "work" || i.kind === "constraint") &&
+          i.evidence.length === 1 &&
+          touches(i.evidence[0], s),
+      );
+      const exact = make(
+        {
+          kind: supported?.kind ?? "work",
+          topic: "Performance",
+          statement: s.quote,
+          priority: "scope",
+          question: null,
+          quotes: [s.quote],
+        },
+        text,
+        [s],
+        supported?.id,
+      );
+      if (supported) items[items.indexOf(supported)] = exact;
+      else items.push(exact);
+    }
     if (
       /\bfast\b/i.test(s.quote) &&
       !/\d+\s*(?:ms|seconds?)/i.test(s.quote) &&
@@ -882,6 +1013,90 @@ export function checkRequirements(text: string, extracted: Item[]) {
     };
     if (position < 0) items.push(tagged);
     else items[position] = tagged;
+  }
+  // Preserve complete, explicitly supplied Indic constraints verbatim across modes.
+  for (const requirement of ["Budget", "Launch or delivery"] as const) {
+    const pattern = requirement === "Budget" ? nativeBudget : nativeTiming;
+    const exact = source.filter(
+      (s) =>
+        pattern.test(s.quote) &&
+        !tentative.test(s.quote) &&
+        !nativeNegative.test(s.quote) &&
+        (requirement === "Budget"
+          ? /[₹$]|টাকা|रुपये|रुपए/.test(s.quote) && /\p{N}/u.test(s.quote)
+          : /[0-9০-৯०-९]{4}/.test(s.quote) &&
+            /[0-9০-৯०-९]{1,2}[-/ ]/.test(s.quote)),
+    );
+    if (exact.length !== 1) continue;
+    const [p] = exact;
+    if (
+      items.some(
+        (i) =>
+          i.requirement === requirement &&
+          i.evidence.some((e) => !touches(e, p)),
+      )
+    )
+      continue;
+    items = items.filter(
+      (i) =>
+        i.requirement !== requirement && !i.evidence.some((e) => touches(e, p)),
+    );
+    items.push({
+      ...make(
+        {
+          kind: "constraint",
+          statement: p.quote,
+          quotes: [p.quote],
+          topic: requirement,
+          priority: requirement === "Budget" ? "scope" : "timing",
+          question: null,
+        },
+        text,
+        [p],
+      ),
+      requirement,
+    });
+  }
+  // Consolidate equivalent discovery questions without conflating distinct milestones.
+  const asked = new Map<string, Item>();
+  for (const i of items) {
+    if (!i.question || i.kind === "conflict") continue;
+    const q = i.question,
+      style =
+        /\b(?:visual (?:style|references?)|style references?|design references?|examples? of (?:websites|sites))\b/i.test(
+          q,
+        );
+    const key = style
+      ? "style"
+      : asksForApprover(i)
+        ? "approver"
+        : /\bwho\b.*\bmenu prices\b/i.test(q)
+          ? "prices"
+          : questionKey(i);
+    if (!key) continue;
+    if (
+      (style &&
+        /\b(?:style|design|visual) (?:reference|direction)(?: is|:)\s*\S/i.test(
+          text,
+        )) ||
+      (key === "prices" &&
+        /\b(?:we|i|client|owner)\b.{0,30}\b(?:supply|send|provide|share)\b.{0,15}prices/i.test(
+          text,
+        ))
+    ) {
+      items = items.filter((x) => x !== i);
+      continue;
+    }
+    const prior = asked.get(key);
+    if (prior) {
+      const keep =
+        i.requirement ||
+        (!prior.evidence.length && i.evidence.length && !prior.requirement)
+          ? i
+          : prior;
+      items = items.filter((x) => x !== (keep === i ? prior : i));
+      asked.set(key, keep);
+    } else asked.set(key, i);
   }
   return items;
 }

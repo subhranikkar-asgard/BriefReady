@@ -13,7 +13,16 @@ export const labels = {
 export type Kind = keyof typeof labels;
 export const priorities = ["scope", "timing", "dependency", "other"] as const;
 export const requestLimit = 10_000;
+const language = z.enum(["en", "bn", "hi"]);
+export type Language = z.infer<typeof language>;
+const sourceRef = z.strictObject({
+  start: z.int().nonnegative(),
+  end: z.int().positive(),
+  label: z.string().max(50),
+});
+export type SourceRef = z.infer<typeof sourceRef>;
 export const request = z.strictObject({
+  language: language.optional(),
   text: z
     .string()
     .max(requestLimit)
@@ -94,6 +103,8 @@ const annotation = z.strictObject({
 });
 export type Annotation = z.infer<typeof annotation>;
 export const extras = z.strictObject({
+  language: language.optional(),
+  references: z.array(sourceRef).max(10000).optional(),
   mode: z.enum(["Gemini", "Rules", "Manual"]).optional(),
   details: z.record(z.string(), annotation).optional(),
   order: z.array(z.string()).optional(),

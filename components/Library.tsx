@@ -247,8 +247,12 @@ export default function Library({
                 return (
                   <button
                     key={label}
-                    onClick={() =>
-                      run(async () => {
+                    onClick={(event) => {
+                      const summary = event.currentTarget
+                        .closest("details")
+                        ?.querySelector("summary");
+                      summary?.focus();
+                      void run(async () => {
                         await db.flush();
                         const current = db.base?.id === p.id;
                         const record = migrate(
@@ -301,8 +305,8 @@ export default function Library({
                           if (current) db.select();
                           db.notify("Project deleted");
                         }
-                      })
-                    }
+                      });
+                    }}
                   >
                     <Icon />
                     {label}

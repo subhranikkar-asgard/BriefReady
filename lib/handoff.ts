@@ -1,3 +1,4 @@
+import { local } from "./language";
 import type { deriveBrief } from "./review";
 
 function projectName(first?: string) {
@@ -21,22 +22,32 @@ export const literal = (s: string) =>
 
 export function handoff(result: ReturnType<typeof deriveBrief>, name: string) {
   const { brief, questions, sections, tasks } = result;
-  const title = name.trim() || projectName(tasks[0]);
+  const { language } = result;
+  const title = name.trim() || local(projectName(tasks[0]), language);
   const onlyQuestions = sections.length === 1 && questions.length > 0;
   const intro = onlyQuestions
     ? "Thanks for sharing your request. Could you help me clarify a few details before I put together the scope?"
     : "Thanks for sharing the details. Here’s my understanding of the project so far.";
-  const closing = onlyQuestions
-    ? "Thanks for your help."
-    : questions.length
-      ? "Could you confirm the scope and answer the open questions so I can plan the next steps?"
-      : "Please confirm that this matches your expectations, or let me know what needs to change.";
+  const closing =
+    language === "bn"
+      ? "বিবরণ যাচাই করে আপনার মতামত দিন।"
+      : language === "hi"
+        ? "कृपया विवरण की जाँच कर अपनी प्रतिक्रिया दें।"
+        : onlyQuestions
+          ? "Thanks for your help."
+          : questions.length
+            ? "Could you confirm the scope and answer the open questions so I can plan the next steps?"
+            : "Please confirm that this matches your expectations, or let me know what needs to change.";
   const opening =
-    "Subject: " +
-    title +
-    (onlyQuestions ? " — A few questions" : " — Scope for review") +
-    "\n\nHi,\n\n" +
-    intro;
+    language === "bn"
+      ? "বিষয় — " + title + "\n\nনমস্কার,\n\nপ্রকল্পের বিবরণ নিচে দেওয়া হলো।"
+      : language === "hi"
+        ? "विषय — " + title + "\n\nनमस्ते,\n\nपरियोजना का विवरण नीचे है।"
+        : "Subject: " +
+          title +
+          (onlyQuestions ? " — A few questions" : " — Scope for review") +
+          "\n\nHi,\n\n" +
+          intro;
   const email = brief ? [opening, brief, closing].join("\n\n") : "";
   const markdown = brief
     ? [
@@ -44,7 +55,7 @@ export function handoff(result: ReturnType<typeof deriveBrief>, name: string) {
         ...sections.map(
           ([heading, rows]) =>
             "## " +
-            heading +
+            local(heading, language) +
             "\n\n" +
             rows.map((row) => "- " + literal(row)).join("\n"),
         ),

@@ -13,3 +13,4 @@ playwright-report/
 
 /output/
 /tmp/
+/public/vendor/

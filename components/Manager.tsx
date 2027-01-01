@@ -1,3 +1,6 @@
+import { referenceAt } from "../lib/intake";
+import { Share } from "./Share";
+import { Copy } from "./Controls";
 import { useMemo, useState, useDeferredValue, type Dispatch } from "react";
 import { GripVertical, ArrowUp, ArrowDown, ChevronRight } from "lucide-react";
 import {
@@ -13,7 +16,7 @@ import {
   arrayMove,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { assess, impact } from "../lib/analysis";
+import { assess, affectedWork, impact } from "../lib/analysis";
 import {
   type Annotation,
   type State,
@@ -25,6 +28,7 @@ import { deriveBrief, safe } from "../lib/review";
 import { sessionReducer } from "../lib/session";
 type Send = Dispatch<Parameters<typeof sessionReducer>[1]>;
 function SortQuestion({
+  children,
   item,
   value,
   index,
@@ -33,6 +37,7 @@ function SortQuestion({
   edit,
   open,
 }: {
+  children: React.ReactNode;
   item: Item;
   value: string;
   index: number;
@@ -82,6 +87,7 @@ function SortQuestion({
           onChange={(e) => edit(e.target.value)}
         />
       </label>
+      {children}
       {!value.trim() && <small>Empty edits use the original question.</small>}
     </div>
   );
@@ -166,6 +172,8 @@ export function Manager({
   const label = (id: string) =>
     rows.find((r) => r.id === id)?.item.statement ?? "Removed input";
   const list = deriveBrief(state);
+  const [questionFilter, filterQuestions] = useState("All");
+  const [marked, mark] = useState<string[]>([]);
   if (tab === "Readiness")
     return (
       <div className="studio-body">
@@ -256,9 +264,30 @@ export function Manager({
       </div>
     );
   if (tab === "Questions") {
-    const ids = list.questionItems.map((i) => i.id);
-    const move = (a: number, b: number) =>
-      send({ type: "annotate", patch: { order: arrayMove(ids, a, b) } });
+    const all = list.questionItems.map((i) => i.id);
+    const visible = list.questionItems.filter(
+      (i) =>
+        questionFilter === "All" ||
+        blockers.some((r) => r.id === i.id) === (questionFilter === "Blocking"),
+    );
+    const ids = visible.map((i) => i.id);
+    const outgoing = visible
+      .filter((i) => marked.includes(i.id))
+      .map((i) => "• " + list.questions[all.indexOf(i.id)])
+      .join("\n");
+    const move = (a: number, b: number) => {
+      if (a < 0 || b < 0 || a >= ids.length || b >= ids.length || a === b)
+        return;
+      const reordered = arrayMove(ids, a, b);
+      send({
+        type: "annotate",
+        patch: {
+          order: all.map((id) =>
+            ids.includes(id) ? reordered[ids.indexOf(id)] : id,
+          ),
+        },
+      });
+    };
     return (
       <div className="studio-body">
         <h3>Follow-up questions</h3>
@@ -267,7 +296,31 @@ export function Manager({
           record a private note and refine the open question before applying a
           decision.
         </p>
-        {!ids.length && <p>No questions waiting for a reply.</p>}
+        <div className="cluster">
+          <select
+            aria-label="Filter questions"
+            value={questionFilter}
+            onChange={(e) => filterQuestions(e.target.value)}
+          >
+            <option>All</option>
+            <option>Blocking</option>
+            <option>Non-blocking</option>
+          </select>
+          <button
+            disabled={!ids.length}
+            onClick={() =>
+              mark(ids.every((id) => marked.includes(id)) ? [] : ids)
+            }
+          >
+            {ids.length && ids.every((id) => marked.includes(id))
+              ? "Clear selection"
+              : "Select visible"}
+          </button>
+          <Copy value={outgoing} name="selected questions" />
+          <Share kind="questions" text={outgoing} />
+        </div>
+        <small>Only selected questions in this view will be shared.</small>
+        {!ids.length && <p>No questions match this view.</p>}
         <DndContext
           sensors={sensors}
           onDragEnd={({ active, over }) => {
@@ -279,17 +332,54 @@ export function Manager({
           }}
         >
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-            {list.questionItems.map((item, index) => (
+            {visible.map((item, index) => (
               <SortQuestion
                 key={item.id}
                 {...{ item, index, move }}
                 count={ids.length}
                 value={
-                  state.details?.[item.id]?.followUp ?? list.questions[index]
+                  state.details?.[item.id]?.followUp ??
+                  list.questions[all.indexOf(item.id)]
                 }
                 edit={(followUp) => update(item.id, { followUp })}
                 open={() => open(item.id)}
-              />
+              >
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={marked.includes(item.id)}
+                    onChange={(e) =>
+                      mark(
+                        e.target.checked
+                          ? [...marked, item.id]
+                          : marked.filter((id) => id !== item.id),
+                      )
+                    }
+                  />{" "}
+                  Select question {index + 1}
+                </label>
+                <small>
+                  {blockers.some((r) => r.id === item.id)
+                    ? "Blocking"
+                    : "Non-blocking"}{" "}
+                  · {rows.find((r) => r.id === item.id)?.why}
+                </small>
+                <details>
+                  <summary>Requirement and source</summary>
+                  <p>
+                    {item.topic} · {item.statement}
+                  </p>
+                  {item.evidence.length ? (
+                    item.evidence.map((span, i) => (
+                      <blockquote key={i}>
+                        {referenceAt(state.references, span)} {span.quote}
+                      </blockquote>
+                    ))
+                  ) : (
+                    <p>Missing detail. No source quote supplied.</p>
+                  )}
+                </details>
+              </SortQuestion>
             ))}
           </SortableContext>
         </DndContext>
@@ -298,6 +388,7 @@ export function Manager({
   }
   if (tab === "Dependencies") {
     const focus = rows.find((r) => r.id === selected) ?? rows[0];
+    const affected = focus ? affectedWork(state, focus.id) : [];
     return (
       <div className="studio-body">
         <h3>Dependency map</h3>
@@ -331,6 +422,25 @@ export function Manager({
                   : "No linked inputs"}
               </div>
             </div>
+            <section className="box" aria-live="polite">
+              <strong>Work affected by a change · {affected.length}</strong>
+              {affected.length ? (
+                <ul>
+                  {affected.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        className="link-action"
+                        onClick={() => choose(item.id)}
+                      >
+                        {item.statement}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No downstream work linked.</p>
+              )}
+            </section>
             {focus.cycle && (
               <p role="alert">
                 Dependency cycle detected. Remove a link to continue.
@@ -396,6 +506,7 @@ export function Manager({
           </>
         )}
         <h3>Linked work</h3>
+        <p>Each row points from the dependent item to the inputs it needs.</p>
         {rows
           .filter((r) => r.links.length)
           .map((r) => (

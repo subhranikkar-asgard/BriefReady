@@ -1,5 +1,8 @@
 "use client";
 import { useState, useEffect, useRef, useReducer } from "react";
+import { localQuestion } from "../lib/language";
+import { Intake } from "./Intake";
+import { remap } from "../lib/intake";
 import Studio from "./Studio";
 import { useProjects } from "./useProjects";
 import {
@@ -39,6 +42,8 @@ import Review from "./Review";
 import Draft from "./Draft";
 import { Agreements } from "./Agreement";
 import { blank } from "../lib/projects";
+const conflictDemo =
+  "Build a modern website for our bakery ASAP. Include a contact form. Customers must pay online at checkout. Do not accept online payments. The homepage must load in under 2 seconds. Budget is ₹40,000. We also need a form for customers to contact us.";
 const restaurant =
   "Build a restaurant site under ₹40,000. No online payments. Every booking needs a prepaid deposit online. We need it soon.";
 const bakery =
@@ -205,6 +210,34 @@ export default function Workspace({ live }: { live: boolean }) {
       );
     }
   }
+  async function createSample(title: string, request: string) {
+    if (creating) return;
+    setCreating(true);
+    setTutorialError("");
+    try {
+      await db.flush();
+      const project = blank();
+      project.data.name = "Sample · " + title;
+      project.data.text = request;
+      await db.store(project);
+      show(false);
+    } catch {
+      setTutorialError(
+        "Could not save the tutorial. Check project storage or resolve any conflicts first.",
+      );
+    } finally {
+      setCreating(false);
+    }
+  }
+  function updateText(next: string) {
+    if (state.references?.length)
+      dispatch({
+        type: "annotate",
+        patch: { references: remap(state.references, text, next) },
+      });
+    set(next);
+    warn("");
+  }
   function chooseExample(request: string) {
     if (
       text &&
@@ -213,7 +246,7 @@ export default function Workspace({ live }: { live: boolean }) {
     )
       return;
     warn("");
-    set(request);
+    updateText(request);
     show(false);
     requestAnimationFrame(() => input.current?.focus());
   }
@@ -287,7 +320,6 @@ export default function Workspace({ live }: { live: boolean }) {
         )
       )
         return;
-      clearDraft();
     }
     const controller = (flight.current = new AbortController());
     warn("");
@@ -297,7 +329,7 @@ export default function Workspace({ live }: { live: boolean }) {
       if (ai && !manual && !local) {
         const res = await fetch("/api/analyze", {
           method: "POST",
-          body: JSON.stringify({ text }),
+          body: JSON.stringify({ text, language: state.language }),
           headers: { "Content-Type": "application/json" },
           signal: AbortSignal.any([
             controller.signal,
@@ -318,7 +350,9 @@ export default function Workspace({ live }: { live: boolean }) {
             );
           return;
         }
-        const data = await res.json();
+        const data = await res.json().catch(() => {
+          throw Error("Could not verify the response.");
+        });
         if (!res.ok)
           throw Error(
             (
@@ -335,14 +369,19 @@ export default function Workspace({ live }: { live: boolean }) {
                 model_unavailable: "The configured model is unavailable.",
                 invalid_output: "Could not verify the response.",
               } as Record<string, string>
-            )[data.error.code] || "AI analysis is unavailable.",
+            )[data?.error?.code] || "AI analysis is unavailable.",
           );
-        if (data.source && data.source !== "Gemini")
+        if (data?.source !== "Gemini")
           throw Error("Unexpected analysis source.");
         items = analysisItems(data.items, text);
       } else items = manual ? [] : prepare(text);
       if (controller.signal.aborted) return;
-      if (!manual) items = checkRequirements(text, items);
+      if (!manual)
+        items = checkRequirements(text, items).map((i) => ({
+          ...i,
+          question: localQuestion(i, state.language),
+        }));
+      if (available) clearDraft();
       dispatch({
         type: "load",
         text,
@@ -355,9 +394,13 @@ export default function Workspace({ live }: { live: boolean }) {
     } catch (e) {
       if (!controller.signal.aborted)
         warn(
-          (e instanceof Error && e.name === "Error"
-            ? e.message
-            : "Analysis unavailable.") + " Retry or review manually.",
+          (e instanceof Error && e.name === "TimeoutError"
+            ? "Analysis timed out."
+            : e instanceof TypeError
+              ? "Analysis unavailable. Check your connection."
+              : e instanceof Error && e.name === "Error"
+                ? e.message
+                : "Analysis unavailable.") + " Retry or review manually.",
         );
     } finally {
       if (flight.current === controller) {
@@ -411,6 +454,7 @@ export default function Workspace({ live }: { live: boolean }) {
         </div>
       </header>
       <Studio
+        reviewing={page === 1}
         recovery={
           state.sources.original ? (
             <>
@@ -537,7 +581,7 @@ export default function Workspace({ live }: { live: boolean }) {
                 ref={input}
                 value={text}
                 onChange={(e) => {
-                  set(e.target.value);
+                  updateText(e.target.value);
                   warn("");
                 }}
                 placeholder="Paste your client’s email, chat, or project notes here…"
@@ -550,7 +594,7 @@ export default function Workspace({ live }: { live: boolean }) {
                     try {
                       const v = await navigator.clipboard.readText();
                       if (input.current && !input.current.readOnly) {
-                        set(
+                        updateText(
                           text.slice(0, input.current.selectionStart) +
                             v +
                             text.slice(input.current.selectionEnd),
@@ -573,6 +617,22 @@ export default function Workspace({ live }: { live: boolean }) {
                 </small>
               </div>
             </div>
+            <Intake
+              busy={busy}
+              text={text}
+              language={state.language ?? "en"}
+              choose={(language) =>
+                dispatch({ type: "annotate", patch: { language } })
+              }
+              append={(value, refs) => {
+                dispatch({
+                  type: "annotate",
+                  patch: { references: [...(state.references ?? []), ...refs] },
+                });
+                set(text + value);
+                warn("");
+              }}
+            />
             {error && (
               <>
                 <p className="danger" role="alert">
@@ -643,6 +703,13 @@ export default function Workspace({ live }: { live: boolean }) {
               </div>
             </div>
           </section>
+          {state.language && state.language !== "en" && (
+            <p className="privacy">
+              Local rules preserve source wording and localize standard
+              questions and headings. Use Gemini for translated analysis. Verify
+              terms against the quotes.
+            </p>
+          )}
           <div className="privacy">
             <LockKeyhole />
             <span>
@@ -654,6 +721,7 @@ export default function Workspace({ live }: { live: boolean }) {
         </main>
       ) : page === 1 ? (
         <Review
+          saveBaseline={db.saveBaseline}
           key={
             db.base?.id && startId
               ? db.base.id + startId
@@ -700,6 +768,21 @@ export default function Workspace({ live }: { live: boolean }) {
           }}
         >
           <p>Pick a sample to edit and analyse.</p>
+          <button
+            disabled={creating}
+            className="sample"
+            aria-label="Bakery payment conflict"
+            onClick={() => createSample("Bakery payments", conflictDemo)}
+          >
+            <BookOpen />
+            <span>
+              Bakery payment conflict
+              <small>
+                Compare opposing checkout instructions in a separate project.
+              </small>
+            </span>
+            <ArrowRight />
+          </button>
           {examples.map(({ label, hint, icon: Icon, request }) => (
             <button
               key={label}
@@ -719,24 +802,7 @@ export default function Workspace({ live }: { live: boolean }) {
             className="sample"
             aria-label="Try restaurant tutorial"
             disabled={creating}
-            onClick={async () => {
-              setCreating(true);
-              setTutorialError("");
-              try {
-                await db.flush();
-                const project = blank();
-                project.data.name = "Sample · Restaurant";
-                project.data.text = restaurant;
-                await db.store(project);
-                show(false);
-              } catch {
-                setTutorialError(
-                  "Could not save the tutorial. Check project storage or resolve any conflicts first.",
-                );
-              } finally {
-                setCreating(false);
-              }
-            }}
+            onClick={() => createSample("Restaurant", restaurant)}
           >
             <BookOpen />
             <span>
@@ -779,7 +845,8 @@ export default function Workspace({ live }: { live: boolean }) {
         </div>
         <h3>1. Start with a message</h3>
         <p>
-          Paste one English request or try the bakery example.{" "}
+          Paste a request in English, Bengali or Hindi, or try the bakery
+          example.{" "}
           {ai
             ? "Analyse sends your text to Google Gemini."
             : "Analysis uses simple sentence and keyword rules in this tab. No message is sent to Gemini."}{" "}

@@ -1,3 +1,5 @@
+import "@fontsource/noto-sans-bengali/bengali-400.css";
+import "@fontsource/noto-sans-devanagari/devanagari-400.css";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/source-serif-4";
 import "@fontsource-variable/source-serif-4/wght-italic.css";
@@ -6,6 +8,7 @@ import "./workspace.css";
 import "./brief.css";
 import "./agreement.css";
 import "./studio.css";
+import "./fight.css";
 export const metadata = {
   title: "BriefReady — Client brief workspace",
   description:

@@ -40,6 +40,7 @@ type Props = {
   state: State;
   name: string;
   busy: boolean;
+  reviewing: boolean;
   open: (id: string) => void;
   send: Dispatch<Parameters<typeof sessionReducer>[1]>;
   canUndo: boolean;
@@ -47,6 +48,7 @@ type Props = {
 };
 export default function Studio({
   db,
+  reviewing,
   recovery,
   state,
   name,
@@ -167,6 +169,22 @@ export default function Studio({
           </span>
         </button>
       </div>
+      {reviewing && (
+        <div className="scope-links" role="group" aria-label="Review tools">
+          {tools.slice(1).map((t) => (
+            <button
+              key={t}
+              aria-label={"Open " + t}
+              onClick={() => {
+                fold(false);
+                go(t);
+              }}
+            >
+              {t === "Export center" ? "Export" : t}
+            </button>
+          ))}
+        </div>
+      )}
       {db.notice && (
         <span className="toast" role="status">
           {db.notice}

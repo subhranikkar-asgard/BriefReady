@@ -1,5 +1,7 @@
+import { reviewChange } from "../lib/scope";
+import { referenceAt } from "../lib/intake";
 import { Dispatch, useRef, useState, useEffect } from "react";
-import { impact as describeImpact } from "../lib/analysis";
+import { assess, impact as describeImpact } from "../lib/analysis";
 import {
   ArrowRight,
   Plus,
@@ -205,6 +207,8 @@ function Editor({
   );
 }
 function Reply({
+  saveBaseline,
+  decline,
   state,
   item,
   partial,
@@ -214,6 +218,8 @@ function Reply({
   state: State;
   item: Item;
   partial: (value: string) => void;
+  saveBaseline: (label: string) => Promise<void>;
+  decline: (reply: string) => void;
   apply: (a: Action, id: string) => void;
   close: () => void;
 }) {
@@ -272,6 +278,29 @@ function Reply({
     id,
   };
   const next = applyDecision(state, change);
+  const report = preview ? reviewChange(state, item, kind, statement) : null;
+  const [saving, wait] = useState(false),
+    [failure, failed] = useState("");
+  async function confirmReply() {
+    if (!preview) {
+      switchView(true);
+      return;
+    }
+    if (saving || !report || report.otherBoundary) return;
+    if (report.requiresReview) {
+      wait(true);
+      try {
+        await saveBaseline("Before reply · " + report.category);
+      } catch {
+        wait(false);
+        failed(
+          "Could not preserve the baseline. Resolve storage or tab conflicts before applying this change.",
+        );
+        return;
+      }
+    }
+    apply({ type: "apply", change }, id);
+  }
   const impact = scopeChange(item, kind);
   const diff = preview ? checklistChanges(state, next) : null;
   function updateReply(text: string) {
@@ -300,7 +329,12 @@ function Reply({
               ? "Check the decision against the reply. Vague or conflicting answers stay open."
               : "");
   return (
-    <Modal title={preview ? "Confirm change" : "Client reply"} close={close}>
+    <Modal
+      title={preview ? "Confirm change" : "Client reply"}
+      close={() => {
+        if (!saving) close();
+      }}
+    >
       <div className="reply-form">
         <h3 ref={heading} tabIndex={-1}>
           {state.details?.[original.id]?.followUp?.trim() ||
@@ -313,6 +347,13 @@ function Reply({
         )}
         {preview && diff ? (
           <>
+            {item.status === "approved" &&
+              item.statement.trim() !== statement.trim() && (
+                <p role="alert" className="attention">
+                  This reply changes an approved decision. Check the original
+                  and the new terms before applying it.
+                </p>
+              )}
             {impact && (
               <div className="impact" role="status">
                 <strong>{impact}</strong>
@@ -322,6 +363,37 @@ function Reply({
                     : "This removes an approved task from the checklist."}
                 </p>
               </div>
+            )}
+            {report && (
+              <section className="impact" aria-label="Scope comparison">
+                <strong>
+                  {report.category} · {report.baseline} approved tasks before
+                  this reply
+                </strong>
+                <p>Affected requirements and dependents</p>
+                <ul>
+                  {report.affected.map((x, i) => (
+                    <li key={i}>{x}</li>
+                  ))}
+                </ul>
+                {report.risks.map((r) => (
+                  <p key={r}>{r}</p>
+                ))}
+                {report.otherBoundary ? (
+                  <p role="alert">
+                    Resolve “{report.otherBoundary.statement}” first. Add the
+                    reply on that decision to revise the restriction.
+                  </p>
+                ) : (
+                  report.requiresReview && (
+                    <p>
+                      Apply change records your approval and preserves the
+                      current version. Additional feature suggestions still
+                      require individual review.
+                    </p>
+                  )
+                )}
+              </section>
             )}
             <h4>Exact client reply</h4>
             <blockquote>{reply}</blockquote>
@@ -474,17 +546,31 @@ function Reply({
             )}
           </>
         )}
+        {failure && <p role="alert">{failure}</p>}
         <div className="buttons">
-          <button onClick={close}>Cancel</button>
-          {preview && <button onClick={() => switchView(false)}>Edit</button>}
+          <button disabled={saving} onClick={close}>
+            Cancel
+          </button>
+          {preview && (
+            <button disabled={saving} onClick={() => switchView(false)}>
+              Edit
+            </button>
+          )}
+          {preview && report?.requiresReview && (
+            <button disabled={saving} onClick={() => decline(reply)}>
+              Decline change
+            </button>
+          )}
           <button
             className="primary"
-            disabled={next === state}
-            onClick={() =>
-              preview ? apply({ type: "apply", change }, id) : switchView(true)
-            }
+            disabled={next === state || saving || !!report?.otherBoundary}
+            onClick={confirmReply}
           >
-            {preview ? "Apply change" : "Preview change"}
+            {saving
+              ? "Saving version…"
+              : preview
+                ? "Apply change"
+                : "Preview change"}
             <ArrowRight />
           </button>
         </div>
@@ -493,6 +579,7 @@ function Reply({
   );
 }
 export default function Review({
+  saveBaseline,
   state,
   dispatch,
   partial,
@@ -502,6 +589,7 @@ export default function Review({
   canUndo,
 }: Props & {
   partial: (id: string, value: string) => void;
+  saveBaseline: (label: string) => Promise<void>;
   draft: () => void;
   startId?: string;
   undo: () => string | undefined;
@@ -510,7 +598,11 @@ export default function Review({
   const { pending, questions, questionItems, questionText } =
     deriveBrief(state);
   const approved = state.items.filter((i) => i.status === "approved");
-  const [id, pick] = useState(startId || pending[0]?.id || approved[0]?.id),
+  const { blockers, score } = assess(state);
+  const conflict = pending.find((i) => i.kind === "conflict");
+  const [id, pick] = useState(
+      startId || conflict?.id || pending[0]?.id || approved[0]?.id,
+    ),
     [index, highlight] = useState(0),
     [mode, open] = useState(""),
     [more, expand] = useState(false);
@@ -629,6 +721,9 @@ export default function Review({
                   }}
                 >
                   <Quote />
+                  {referenceAt(state.references, e) && (
+                    <small>{referenceAt(state.references, e)} · </small>
+                  )}
                   {e.quote}
                 </button>
               ))}
@@ -694,6 +789,54 @@ export default function Review({
       </article>
     );
   }
+  const prioritiesPanel = (
+    <section className="card next-decision" aria-label="Decision priorities">
+      <div className="decision-metrics">
+        <strong>
+          {state.mode ?? "Review"} · Readiness {score}/100
+        </strong>
+        <details>
+          <summary>
+            {blockers.length} {blockers.length === 1 ? "blocker" : "blockers"}
+          </summary>
+          {blockers.length ? (
+            blockers.map(({ item }) => (
+              <button
+                className="link-action"
+                key={item.id}
+                onClick={() => reveal(item.id)}
+              >
+                {state.details?.[item.id]?.followUp ||
+                  item.question ||
+                  item.statement}
+              </button>
+            ))
+          ) : (
+            <p>No blocking decisions remain.</p>
+          )}
+        </details>
+      </div>
+      {conflict && (
+        <>
+          <h2>{state.details?.[conflict.id]?.followUp || conflict.question}</h2>
+          <div className="contrast-quotes">
+            {conflict.quotes.map((q, i) => (
+              <blockquote key={i}>“{q}”</blockquote>
+            ))}
+          </div>
+          <button
+            className="primary"
+            onClick={() => {
+              select(conflict.id);
+              open("reply");
+            }}
+          >
+            Resolve conflict <ArrowRight />
+          </button>
+        </>
+      )}
+    </section>
+  );
   return (
     <main className="workspace reviewing enter">
       <div className="row heading">
@@ -705,6 +848,7 @@ export default function Review({
           <ArrowRight />
         </button>
       </div>
+      {conflict && prioritiesPanel}
       <div className="card review-strip">
         <Progress state={state} />
         <div className="buttons">
@@ -722,6 +866,7 @@ export default function Review({
           </button>
         </div>
       </div>
+      {!conflict && prioritiesPanel}
       <div className="gridReview">
         <div className="left">
           <details className="card request-source" ref={sourcePanel}>
@@ -864,6 +1009,11 @@ export default function Review({
       </div>
       {mode === "reply" && selected ? (
         <Reply
+          saveBaseline={saveBaseline}
+          decline={(reply) => {
+            dispatch({ type: "decline", id: selected.id, reply });
+            open("");
+          }}
           state={state}
           item={selected}
           partial={(value) => partial(selected.id, value)}

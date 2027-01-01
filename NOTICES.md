@@ -1,3 +1,7 @@
+## Document import and multilingual exports
+
+The npm predev and prebuild scripts copy the PDF.js worker and its Apache 2.0 license from pdfjs-dist to public/vendor. They decode the Noto Sans Bengali and Noto Sans Devanagari regular script subsets distributed via Fontsource and include their SIL Open Font License files. The files are served from the same origin under /vendor/ as pdfjs-license.txt, bengali-license.txt and devanagari-license.txt. DOCX extraction uses fflate (MIT). The build uses wawoff2 for WOFF2 decompression. See the installed packages for full license text.
+
 ## lucide-react
 
 ISC License

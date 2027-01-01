@@ -1,3 +1,4 @@
+import { local } from "./language";
 import { Item, Kind, State, priorities, unresolved } from "./contract";
 import { make, span, verify } from "./verify";
 import {
@@ -150,9 +151,23 @@ export type Action =
       mode?: State["mode"];
     }
   | { type: "save"; item: Item }
+  | { type: "decline"; id: string; reply: string }
   | { type: "apply"; change: Change }
   | { type: "approve" | "reject"; id: string; revision: number };
 export function reduceReview(s: State, a: Action): State {
+  if (a.type === "decline")
+    return {
+      ...s,
+      events: [
+        ...(s.events ?? []),
+        {
+          at: Date.now(),
+          action: "Reviewer declined change",
+          id: a.id,
+          source: a.reply,
+        },
+      ],
+    };
   if (a.type === "reset") return { ...initial, generation: s.generation + 1 };
   if (a.type === "load")
     return a.generation === s.generation && !s.sources.original
@@ -244,6 +259,7 @@ export function deriveBrief(s: State) {
       (a, b) =>
         (s.order?.includes(a.id) ? s.order.indexOf(a.id) : Infinity) -
           (s.order?.includes(b.id) ? s.order.indexOf(b.id) : Infinity) ||
+        Number(b.kind === "conflict") - Number(a.kind === "conflict") ||
         priorities.indexOf(a.priority) - priorities.indexOf(b.priority) ||
         (a.evidence[0]?.start ?? Infinity) - (b.evidence[0]?.start ?? Infinity),
     );
@@ -280,7 +296,15 @@ export function deriveBrief(s: State) {
       (origin.kind === "missing" ||
         (origin.evidence.length > 0 &&
           origin.evidence.length === origin.quotes.length))
-        ? [{ id: item.id, question: origin.question, reply, line }]
+        ? [
+            {
+              id: item.id,
+              question:
+                s.details?.[origin.id]?.followUp?.trim() || origin.question,
+              reply,
+              line,
+            },
+          ]
         : [],
     )
     .reverse();
@@ -331,9 +355,10 @@ export function deriveBrief(s: State) {
   ).filter(([, rows]) => rows.length);
   const list = (rows: string[]) => rows.map((x) => "• " + x).join("\n");
   const brief = sections
-    .map(([title, rows]) => title + "\n" + list(rows))
+    .map(([title, rows]) => local(title, s.language) + "\n" + list(rows))
     .join("\n\n");
   return {
+    language: s.language,
     pending,
     answers,
     sections,

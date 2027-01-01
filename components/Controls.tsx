@@ -26,13 +26,15 @@ export function Modal({
     <dialog
       aria-label={title}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && title === "Commands") {
+        if (e.key === "Escape") {
+          e.stopPropagation();
           e.preventDefault();
           close();
         }
       }}
       ref={ref}
       onCancel={(e) => {
+        e.stopPropagation();
         e.preventDefault();
         close();
       }}
@@ -157,7 +159,9 @@ export function HistoryButton({ state }: { state: State }) {
                       {impact && <small>{impact}</small>}
                       <div>
                         <ArrowRight size={15} />
-                        {step.question || step.statement}
+                        {state.details?.[step.id]?.followUp ||
+                          step.question ||
+                          step.statement}
                       </div>
                     </div>
                   );

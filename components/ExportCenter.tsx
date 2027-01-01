@@ -1,3 +1,4 @@
+import { local } from "../lib/language";
 import { useEffect, useLayoutEffect, useRef, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import type { State } from "../lib/contract";
@@ -145,7 +146,7 @@ export function ExportCenter({
         {doc.blocks.some(
           (b) =>
             b.generated &&
-            /Outstanding questions|Pending decisions/.test(b.heading) &&
+            /Outstanding questions|Pending decisions/.test(b.id) &&
             (b.hidden || b.generated !== b.body),
         ) && (
           <p role="alert">
@@ -262,7 +263,8 @@ export function ExportCenter({
           aria-label="Document preview"
         >
           <small>
-            {doc.brand} · {internal ? "Private · Internal" : "Client brief"}
+            {doc.brand} ·{" "}
+            {internal ? "Private · Internal" : local("Client brief", doc.lang)}
           </small>
           <h2>{doc.title}</h2>
           {visible.map((b) => (

@@ -66,17 +66,23 @@ export function assess(state: State) {
     const question = questions.includes(item);
     const why = conflict
       ? "The quoted terms cannot both apply. Resolve this before committing."
-      : item.requirement === "Budget"
-        ? "Determine which options are affordable."
-        : item.priority === "timing"
-          ? "Affects the delivery plan."
-          : item.priority === "dependency"
-            ? "Confirm who supplies the input before work begins."
-            : item.priority === "scope"
-              ? "Defines what the team must deliver."
-              : "Clarifies acceptance and ownership.";
+      : /style reference|visual style/i.test(item.question ?? "")
+        ? "References turn subjective design language into a reviewable target."
+        : /who gives final approval/i.test(item.question ?? "")
+          ? "Identify the person who can accept delivery and approve changes."
+          : item.requirement === "Additional requirements"
+            ? "Check for omitted work before agreeing on a price."
+            : item.requirement === "Budget"
+              ? "Determine which options are affordable."
+              : item.priority === "timing"
+                ? "Affects the delivery plan."
+                : item.priority === "dependency"
+                  ? "Confirm who supplies the input before work begins."
+                  : item.priority === "scope"
+                    ? "Defines what the team must deliver."
+                    : "Clarifies acceptance and ownership.";
     const category =
-      /\b(load|latency|response time|speed|fast|accessibility|uptime|secure|performance|seconds?|ms|availability|privacy)\b/i.test(
+      /সেকেন্ড|सेकंड|सेकेंड|\b(load|latency|response time|speed|fast|accessibility|uptime|secure|performance|seconds?|ms|availability|privacy)\b/i.test(
         text,
       )
         ? "Non-functional"
@@ -114,7 +120,9 @@ export function assess(state: State) {
           : duplicate
             ? "Possible overlap. Compare the original wording before estimating twice."
             : item.kind !== "exclusion" &&
-                /payment|deposit|checkout|card|bank/i.test(text)
+                /পেমেন্ট|भुगतान|पेमेंट|payment|deposit|checkout|card|bank/i.test(
+                  text,
+                )
               ? "Payment handling needs validation. Confirm provider and refund rules."
               : /asap|urgent|soon|immediately|\b100%|real.time|unlimited/i.test(
                     item.quotes.join(" "),
@@ -312,12 +320,26 @@ export function compare(a: State, b: State) {
         ];
   });
 }
+// Walk reverse edges once per affected requirement, even when a graph contains cycles.
+export function affectedWork(state: State, id: string) {
+  const reverse = new Map<string, Item[]>();
+  for (const i of state.items) {
+    if (i.status === "superseded" || i.status === "rejected") continue;
+    for (const input of state.details?.[i.id]?.links ?? [])
+      reverse.set(input, [...(reverse.get(input) ?? []), i]);
+  }
+  const found: Item[] = [],
+    seen = new Set([id]);
+  for (const input of seen)
+    for (const i of reverse.get(input) ?? [])
+      if (!seen.has(i.id)) {
+        seen.add(i.id);
+        found.push(i);
+      }
+  return found;
+}
 export function impact(state: State, item: Item) {
-  const others = state.items.filter(
-    (i) =>
-      state.details?.[i.id]?.links?.includes(item.id) &&
-      i.status !== "superseded",
-  );
+  const others = affectedWork(state, item.id);
   return (
     (others.length
       ? "Recheck dependent work — " +

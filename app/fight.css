@@ -1,0 +1,167 @@
+.scope-links,
+.decision-metrics,
+.input-tools {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.scope-links {
+  max-width: 94vw;
+  margin: -6px auto 16px;
+}
+.scope-links button,
+.input-tools button,
+.input-tools select {
+  font-size: 13px;
+  min-height: 36px;
+  padding: 6px 12px;
+  color: #702338;
+  background: #fff9f8df;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+.scope-links button:hover,
+.input-tools button:hover {
+  background: var(--tint);
+  border-color: var(--accent);
+}
+:is(.scope-links, .next-decision, .input-tools) :focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.next-decision {
+  margin: 12px 0;
+  padding: 14px 18px;
+  overflow-wrap: anywhere;
+}
+.decision-metrics {
+  justify-content: space-between;
+  color: #881433;
+  font-size: 14px;
+  align-items: flex-start;
+}
+.decision-metrics details[open] {
+  width: 100%;
+}
+.decision-metrics summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.decision-metrics button {
+  display: block;
+  text-align: left;
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  padding: 8px;
+}
+.next-decision h2 {
+  font-size: 18px;
+  margin: 10px 0;
+}
+.contrast-quotes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.contrast-quotes blockquote {
+  padding: 10px 14px;
+  border-left: 3px solid var(--accent);
+  background: #fff8;
+  border-radius: 4px 14px 14px 4px;
+  font-size: 15px;
+}
+.input-tools {
+  justify-content: flex-start;
+  margin: 10px 0;
+}
+.share-text {
+  white-space: pre-wrap;
+  max-height: 45vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-radius: 14px;
+  padding: 16px;
+  background: white;
+  margin: 14px 0;
+  user-select: text;
+}
+.share-draft a {
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 16px;
+  background: var(--crimson);
+  color: white;
+  border-radius: 32px;
+  font-weight: 600;
+}
+@media (max-width: 500px) {
+  .scope-links button,
+  .input-tools button {
+    padding: 6px 9px;
+  }
+  .next-decision {
+    padding: 12px;
+  }
+  .decision-metrics {
+    font-size: 13px;
+  }
+  .next-decision h2 {
+    font-size: 16px;
+  }
+}
+body {
+  font-family:
+    "DM Sans Variable", "Noto Sans Bengali", "Noto Sans Devanagari", sans-serif;
+}
+.input-tools label {
+  font-size: 13px;
+  color: var(--muted);
+}
+.share-draft p {
+  margin: 12px 0;
+}
+.input-tools button svg {
+  width: 16px;
+  height: 16px;
+}
+.studio .box li button {
+  white-space: normal;
+  height: auto;
+  max-width: 100%;
+}
+.input-tools dialog label {
+  display: block;
+  color: inherit;
+  font-size: 15px;
+  margin: 16px 0;
+}
+.input-tools dialog textarea {
+  display: block;
+  width: 100%;
+  font-size: 16px;
+  margin-top: 6px;
+}
+.input-tools dialog .primary {
+  color: white;
+  background: var(--crimson);
+}
+.input-tools dialog p {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  margin: 10px 0;
+}
+.input-tools dialog details {
+  max-height: 25vh;
+  overflow: auto;
+}
+.next-decision:has(h2) {
+  margin-bottom: 16px;
+}
+.toast {
+  pointer-events: none;
+}

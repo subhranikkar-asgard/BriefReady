@@ -64,6 +64,7 @@ export function sessionReducer(
   }
   const next = reduceReview(state, action);
   if (next === state) return session;
+  if (action.type === "decline") return { ...session, state: next };
   if (action.type === "load" || action.type === "reset")
     return { state: next, undo: [] };
   const id =

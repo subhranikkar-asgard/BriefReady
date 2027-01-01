@@ -315,12 +315,16 @@ export function replySuggestion(
   if (item.topic === "Online payments" && /no online payments?/i.test(reply))
     return {
       kind: "exclusion",
-      statement:
-        "No online payments." +
-        (/at the restaurant/i.test(reply)
-          ? " Take deposits at the restaurant."
-          : ""),
+      statement: /^no online payments?\b/i.test(reply)
+        ? raw.trim()
+        : "No online payments. " +
+          raw
+            .trim()
+            .replace(/no online payments?[.!]?/i, "")
+            .trim(),
     };
+  if (!item.question && /^(?:add|include|implement|build)\s/i.test(reply))
+    return { kind: "work", statement: raw.trim() };
   const clarify = (issue: string): ReplySuggestion => ({
     kind: "unclear",
     statement: "",

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { liveQuery } from "dexie";
 import {
   blank,
+  checkpoint,
   commit,
   Conflict,
   library,
@@ -132,6 +133,18 @@ export function useProjects(
     notify("Project saved");
     return saved;
   }
+  async function saveBaseline(label: string) {
+    const project = await flush();
+    if (!project || active.current !== project)
+      throw Error("Save before applying changes.");
+    const saved = await commit({
+      ...project,
+      versions: [...project.versions, checkpoint(project.data, label)],
+    });
+    if (active.current !== project) throw Error("The project changed.");
+    active.current = { ...saved, data: project.data };
+    update(active.current);
+  }
   function detach() {
     active.current = undefined;
     update(undefined);
@@ -165,6 +178,7 @@ export function useProjects(
     select,
     store,
     detach,
+    saveBaseline,
     flush,
     resolve,
     retry: () => {

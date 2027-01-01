@@ -1,6 +1,8 @@
 # BriefReady · Feature tracker
 
-See [current stabilization results](STABILIZATION.md) for BR-01 through BR-08, UX-01 through UX-21 and DOC-01. The old embedded preview failed production CSP. Prior export results below apply only to the earlier build. The current UI is crimson light only.
+The [Fight Club checklist](Fight_Club_BriefReady_Checklist.md) covers the latest local changes. See [verification results](FIGHT_VERIFICATION.md) for the test environment and limitations.
+
+See [earlier stabilization results](STABILIZATION.md) for BR-01 through BR-08, UX-01 through UX-21 and DOC-01. The old embedded preview failed production CSP. Prior export results below apply only to the earlier build. The current UI is crimson light only.
 
 ## Archived assessment · eaf88d5 · 31 December 2026
 

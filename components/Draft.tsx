@@ -1,3 +1,5 @@
+import { local } from "../lib/language";
+import { Share } from "./Share";
 import { Fragment, useState } from "react";
 import {
   ArrowUpRight,
@@ -198,6 +200,9 @@ export default function Draft({ state, back, name, rename }: Props) {
               <Pencil /> <span>Edit project title</span>
             </button>
           </div>
+          <div className="input-tools">
+            <Share kind="brief" text={brief ? title + "\n\n" + brief : ""} />
+          </div>
           <div className="paper" key={mail ? "letter" : "document"}>
             <Postmark />
             <div className="eyebrow">
@@ -214,7 +219,7 @@ export default function Draft({ state, back, name, rename }: Props) {
                         {index > 0 && "\n\n"}
                         <strong tabIndex={-1} id={"section-" + index}>
                           {!mail && <Icon aria-hidden color={color} />}
-                          {heading}
+                          {local(heading, state.language)}
                         </strong>
                         {rows.map((line, i) => {
                           const linked = answers.findIndex(
@@ -290,7 +295,9 @@ export default function Draft({ state, back, name, rename }: Props) {
             .filter(([heading]) => heading !== "Open questions")
             .map(
               ([heading, rows]) =>
-                heading + "\n" + rows.map((row) => "• " + row).join("\n"),
+                local(heading, state.language) +
+                "\n" +
+                rows.map((row) => "• " + row).join("\n"),
             )
             .join("\n\n"),
           unresolved: pending.length,

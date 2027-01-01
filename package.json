@@ -8,7 +8,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prebuild": "node scripts/assets.mjs",
+    "predev": "node scripts/assets.mjs"
   },
   "keywords": [],
   "author": "",
@@ -19,9 +21,13 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@fontsource-variable/dm-sans": "^6.0.2",
     "@fontsource-variable/source-serif-4": "^6.0.3",
+    "@fontsource/noto-sans-bengali": "^6.0.1",
+    "@fontsource/noto-sans-devanagari": "^6.0.1",
     "dexie": "^4.4.7",
+    "fflate": "^0.8.4",
     "lucide-react": "^1.97.0",
     "next": "^16.5.3",
+    "pdfjs-dist": "^6.5.438",
     "pdfmake": "^0.2.23",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -41,7 +47,8 @@
     "prettier": "^3.10.3",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.18",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "wawoff2": "^2.0.1"
   },
   "private": true
 }

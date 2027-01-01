@@ -1,3 +1,4 @@
+import { generated, local } from "./language";
 import { literal, handoff } from "./handoff";
 import type { State } from "./contract";
 import { deriveBrief } from "./review";
@@ -63,6 +64,7 @@ export function buildDocument(state: State, name: string, internal = false) {
       ),
     );
   };
+  const lang = state.language;
   const count = (n: number, noun: string) =>
     n + " " + noun + (n === 1 ? "" : "s");
   const proposed = work.filter((r) => r.m.assumption !== "Rejected");
@@ -70,11 +72,19 @@ export function buildDocument(state: State, name: string, internal = false) {
   const sections: [string, string][] = [
     [
       "Executive summary",
-      [
-        count(base.tasks.length, "reviewed deliverable"),
-        count(base.questions.length, "outstanding question"),
-        count(pending.length, "other pending decision"),
-      ].join(" · "),
+      lang && lang !== "en"
+        ? [
+            local("Project deliverables", lang) + " · " + base.tasks.length,
+            local("Outstanding questions", lang) +
+              " · " +
+              base.questions.length,
+            local("Pending decisions", lang) + " · " + pending.length,
+          ].join("\n")
+        : [
+            count(base.tasks.length, "reviewed deliverable"),
+            count(base.questions.length, "outstanding question"),
+            count(pending.length, "other pending decision"),
+          ].join(" · "),
     ],
     ["Project overview", ""],
     ["Business objectives", ""],
@@ -141,8 +151,10 @@ export function buildDocument(state: State, name: string, internal = false) {
     [
       "Pending decisions",
       pending.length
-        ? count(pending.length, "additional item") +
-          " awaiting review. Only approved work is in scope."
+        ? lang && lang !== "en"
+          ? local("Pending decisions", lang) + " · " + pending.length
+          : count(pending.length, "additional item") +
+            " awaiting review. Only approved work is in scope."
         : "",
     ],
     [
@@ -191,11 +203,12 @@ export function buildDocument(state: State, name: string, internal = false) {
       ],
     );
   }
-  const blocks = sections.map(([heading, body]) => {
+  const blocks = sections.map(([heading, raw]) => {
+    const body = generated(raw, lang);
     const id = key + heading;
     return {
       id,
-      heading,
+      heading: local(heading, lang),
       body: d[id] ?? (body || "None recorded."),
       hidden:
         d[id + ".hide"] === "yes" ||
@@ -214,7 +227,7 @@ export function buildDocument(state: State, name: string, internal = false) {
       generated: body,
     };
   });
-  return { title, brand, internal, blocks, key };
+  return { title, brand, internal, blocks, key, lang };
 }
 export type BriefDocument = ReturnType<typeof buildDocument>;
 export function markdown(doc: BriefDocument) {
@@ -224,7 +237,9 @@ export function markdown(doc: BriefDocument) {
     "\n\n" +
     literal(doc.brand) +
     " · " +
-    (doc.internal ? "Private internal review" : "Client brief") +
+    (doc.internal
+      ? "Private internal review"
+      : local("Client brief", doc.lang)) +
     "\n\n" +
     doc.blocks
       .filter((b) => !b.hidden)
