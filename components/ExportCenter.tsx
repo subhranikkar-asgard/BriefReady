@@ -1,3 +1,4 @@
+import { exportStem } from "../lib/handoff";
 import { local } from "../lib/language";
 import { useEffect, useLayoutEffect, useRef, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
@@ -92,9 +93,7 @@ export function ExportCenter({
     edit(next);
   };
   const visible = doc.blocks.filter((b) => !b.hidden);
-  const filename =
-    (internal ? "Internal-" : "Client-") +
-    doc.title.replace(/[^\p{L}\p{N}]+/gu, "-");
+  const filename = (internal ? "Internal-" : "Client-") + exportStem(doc.title);
   function save(url: string, ext: string) {
     const a = document.createElement("a");
     a.href = url;
@@ -234,13 +233,21 @@ export function ExportCenter({
               <label>
                 <input
                   type="checkbox"
-                  checked={!b.hidden}
+                  checked={d[b.id + ".hide"] === "no" || !b.hidden}
                   onChange={() =>
-                    change(b.id + ".hide", b.hidden ? "no" : "yes")
+                    change(
+                      b.id + ".hide",
+                      d[b.id + ".hide"] === "no" || !b.hidden ? "yes" : "no",
+                    )
                   }
                 />{" "}
                 Include section
               </label>
+              {!b.body.trim() && (
+                <small>
+                  Empty sections are omitted. Add text to include this section.
+                </small>
+              )}
               <textarea
                 aria-label={b.heading}
                 placeholder="Add section text"

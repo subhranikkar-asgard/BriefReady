@@ -2,6 +2,12 @@
 
 The [BriefReady workspace](https://briefready-brown.vercel.app) adds local project management to the three-step request, review and brief flow. To move a project from a local preview to the public site, export its JSON and import it in Projects. Agreement signing keys stay in the original browser and origin.
 
+## Review and export checks
+
+Approving a work item marked **Won't Have** puts it in deferred scope. An active deliverable that requires it still blocks sign-off. Open Dependencies and either correct the link or review the deferred priority with the client. Saved links on the deferred item remain available for future planning.
+
+The Questions workspace and Review editor use the same edited question. Empty sections are omitted when you reset their text. In Customize sections, add content and select Include section to restore an optional section. See the [post-upgrade review](POST_REVIEW.md) for the test cases.
+
 ## Run and verify
 
 CI uses Node.js 26.13.1 and npm. The development machine used Node 26.15.1. From the project directory run `npm ci` and `npm run dev`. Open http://localhost:3000. For a production build run `npm run build`, then `npm start -- -H 127.0.0.1 -p 3123`. The address is http://127.0.0.1:3123. Storage belongs to the origin, so a different hostname, scheme or port has a different library. Keep this in mind when changing from development to production.

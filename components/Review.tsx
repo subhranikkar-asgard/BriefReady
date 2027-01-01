@@ -71,7 +71,14 @@ function Editor({
     text = state.sources[source];
   const [kind, choose] = useState<Kind>(item?.kind || "work"),
     [evidence, set] = useState(item?.evidence || []),
-    [value, write] = useState(item?.question || item?.statement || ""),
+    [value, write] = useState(
+      (item &&
+        unresolved(item.kind) &&
+        state.details?.[item.id]?.followUp?.trim()) ||
+        item?.question ||
+        item?.statement ||
+        "",
+    ),
     [priority, rank] = useState<Candidate["priority"]>(
       item?.priority || "scope",
     );
@@ -806,7 +813,7 @@ export default function Review({
                 key={item.id}
                 onClick={() => reveal(item.id)}
               >
-                {state.details?.[item.id]?.followUp ||
+                {state.details?.[item.id]?.followUp?.trim() ||
                   item.question ||
                   item.statement}
               </button>
@@ -818,7 +825,10 @@ export default function Review({
       </div>
       {conflict && (
         <>
-          <h2>{state.details?.[conflict.id]?.followUp || conflict.question}</h2>
+          <h2>
+            {state.details?.[conflict.id]?.followUp?.trim() ||
+              conflict.question}
+          </h2>
           <div className="contrast-quotes">
             {conflict.quotes.map((q, i) => (
               <blockquote key={i}>“{q}”</blockquote>

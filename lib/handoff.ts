@@ -63,3 +63,18 @@ export function handoff(result: ReturnType<typeof deriveBrief>, name: string) {
     : "";
   return { title, email, opening, closing, markdown };
 }
+
+// Keep script marks (including vowel signs) and leave room for the mode and
+// extension on filesystems with a 255-byte filename limit.
+export function exportStem(title: string) {
+  const slug = title.normalize("NFC").replace(/[^\p{L}\p{N}\p{M}]+/gu, "-");
+  let stem = "";
+  let size = 0;
+  const encoder = new TextEncoder();
+  for (const { segment } of new Intl.Segmenter().segment(slug)) {
+    size += encoder.encode(segment).length;
+    if (size > 220) break;
+    stem += segment;
+  }
+  return stem.replace(/^-+|-+$/g, "") || "project";
+}

@@ -47,7 +47,7 @@ With the keyless production server running, use a second terminal for `npx playw
 - Language selection localizes standard questions and brief headings. Local rules preserve source wording. Gemini receives the chosen language for generated output. Check mixed-language content carefully. WhatsApp opens an editable draft only when you follow the preview link. Copy long drafts manually.
 - Input limit is 10,000 UTF-16 units. The API also caps JSON at 65,536 bytes and checks a 30,800-byte UTF-8 text budget. Each process allows four active analyses. Ten provider attempts per minute include retries. Configure both optional Upstash variables to share that quota across instances. Invalid shared settings or store outages stop Gemini calls.
 
-[Walkthrough](DEMO.md) · [Current fixes and evidence](STABILIZATION.md) · [Feature tracker](FEATURE_TRACKER.md) · [Historical results](VERIFICATION.md)
+[Walkthrough](DEMO.md) · [Current fixes and evidence](POST_REVIEW.md) · [Feature tracker](FEATURE_TRACKER.md) · [Historical results](VERIFICATION.md)
 
 ## Credits
 

@@ -47,7 +47,21 @@ export function assess(state: State) {
   );
   const questions = deriveBrief(state).questionItems;
   const links = (item: Item) => state.details?.[item.id]?.links ?? [];
-  const graph = new Map(active.map((i) => [i.id, links(i)]));
+  // Keep deferred rows available for editing, but never count them as
+  // delivered inputs or require their own checks for this release.
+  const deferred = new Set(
+    active
+      .filter(
+        (i) =>
+          i.status === "approved" &&
+          i.kind === "work" &&
+          state.details?.[i.id]?.level === "Won't Have",
+      )
+      .map((i) => i.id),
+  );
+  const graph = new Map(
+    active.filter((i) => !deferred.has(i.id)).map((i) => [i.id, links(i)]),
+  );
   const byId = new Map(active.map((i) => [i.id, i]));
   const cyclic = (id: string) => {
     const seen = new Set<string>();
@@ -93,6 +107,7 @@ export function assess(state: State) {
       .slice(0, index)
       .find(
         (other) =>
+          !deferred.has(other.id) &&
           other.kind === item.kind &&
           similar(other.question || other.statement, item.question || text),
       );
@@ -109,30 +124,35 @@ export function assess(state: State) {
         : undefined;
     const cycle = cyclic(id);
     const unresolved = prerequisites.filter(
-      (n) => byId.get(n)?.status !== "approved",
+      (n) =>
+        deferred.has(n) ||
+        byId.get(n)?.status !== "approved" ||
+        byId.get(n)?.kind === "exclusion",
     );
     const concern = cycle
       ? "Circular prerequisite. Remove a link before scheduling."
-      : unresolved.length
-        ? "Unresolved dependency. Confirm the upstream deliverable."
-        : conflict
-          ? "Contradictory terms. Get one written decision."
-          : duplicate
-            ? "Possible overlap. Compare the original wording before estimating twice."
-            : item.kind !== "exclusion" &&
-                /পেমেন্ট|भुगतान|पेमेंट|payment|deposit|checkout|card|bank/i.test(
-                  text,
-                )
-              ? "Payment handling needs validation. Confirm provider and refund rules."
-              : /asap|urgent|soon|immediately|\b100%|real.time|unlimited/i.test(
-                    item.quotes.join(" "),
+      : unresolved.some((n) => deferred.has(n))
+        ? "Deferred prerequisite. Restore the input to scope or revise the dependency."
+        : unresolved.length
+          ? "Unresolved dependency. Confirm the upstream deliverable."
+          : conflict
+            ? "Contradictory terms. Get one written decision."
+            : duplicate
+              ? "Possible overlap. Compare the original wording before estimating twice."
+              : item.kind !== "exclusion" &&
+                  /পেমেন্ট|भुगतान|पेमेंट|payment|deposit|checkout|card|bank/i.test(
+                    text,
                   )
-                ? "Feasibility uncertain. Confirm capacity and a realistic target."
-                : item.kind === "dependency"
-                  ? "External input may delay delivery. Confirm ownership and due date."
-                  : item.kind === "unclear"
-                    ? "Ambiguous scope. Agree on one testable outcome."
-                    : "";
+                ? "Payment handling needs validation. Confirm provider and refund rules."
+                : /asap|urgent|soon|immediately|\b100%|real.time|unlimited/i.test(
+                      item.quotes.join(" "),
+                    )
+                  ? "Feasibility uncertain. Confirm capacity and a realistic target."
+                  : item.kind === "dependency"
+                    ? "External input may delay delivery. Confirm ownership and due date."
+                    : item.kind === "unclear"
+                      ? "Ambiguous scope. Agree on one testable outcome."
+                      : "";
     const criterion = /response time|load|fast|latency/i.test(text)
       ? "Measure response time under agreed load and compare with the client’s threshold."
       : /menu|prices/i.test(text)
@@ -160,6 +180,7 @@ export function assess(state: State) {
     return {
       id,
       item,
+      deferred: deferred.has(id),
       category,
       question,
       blocking,
@@ -190,7 +211,8 @@ export function assess(state: State) {
   const work = rows.filter(
     (r) => r.item.kind === "work" && r.m.level !== "Won't Have",
   );
-  const blockers = rows.filter(
+  const inScope = rows.filter((r) => !r.deferred);
+  const blockers = inScope.filter(
     (r) => r.blocking || r.cycle || r.unresolved.length,
   );
   const rules: [string, boolean, string][] = [
@@ -208,7 +230,7 @@ export function assess(state: State) {
     ],
     [
       "Clarity",
-      !rows.some((r) => r.item.kind === "unclear" || r.duplicate),
+      !inScope.some((r) => r.item.kind === "unclear" || r.duplicate),
       "Resolve vague wording or duplicates.",
     ],
     [
@@ -228,7 +250,7 @@ export function assess(state: State) {
     ],
     [
       "Dependencies",
-      !rows.some(
+      !inScope.some(
         (r) =>
           r.unresolved.length ||
           r.cycle ||
@@ -240,7 +262,7 @@ export function assess(state: State) {
     ],
     [
       "Risks",
-      rows.every((r) => !r.concern || r.m.riskReviewed),
+      inScope.every((r) => !r.concern || r.m.riskReviewed),
       "Review risks and mitigations.",
     ],
     [

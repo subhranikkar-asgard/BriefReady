@@ -150,6 +150,7 @@ export function Manager({
       [
         r.item.statement,
         r.item.question,
+        r.m.followUp,
         r.m.notes,
         r.item.topic,
         r.id,
@@ -214,7 +215,7 @@ export function Manager({
         <h3>Blocking items</h3>
         {blockers.map((r) => (
           <button className="link-action" key={r.id} onClick={() => open(r.id)}>
-            {r.item.question || r.item.statement}
+            {r.m.followUp?.trim() || r.item.question || r.item.statement}
           </button>
         ))}
         <h3>Discovery prompts</h3>
@@ -664,7 +665,7 @@ export function Manager({
                       ? "Source linked"
                       : "Inferred suggestion"}
                   </small>
-                  <b>{m.followUp || item.question || item.statement}</b>
+                  <b>{m.followUp?.trim() || item.question || item.statement}</b>
                   <details>
                     <summary>Evidence & rationale</summary>
                     {item.evidence.map((s, i) => (

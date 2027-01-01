@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { State } from "../lib/contract";
 import { deriveBrief } from "../lib/review";
-import { handoff } from "../lib/handoff";
+import { handoff, exportStem } from "../lib/handoff";
 import { assess } from "../lib/analysis";
 import { Agreements } from "./Agreement";
 import { Copy, Progress, Modal } from "./Controls";
@@ -58,11 +58,7 @@ function download(title: string, content: string) {
   link.href = URL.createObjectURL(
     new Blob([content], { type: "text/markdown;charset=utf-8" }),
   );
-  link.download =
-    (title
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, "-")
-      .replace(/^-|-$/g, "") || "project") + "-brief.md";
+  link.download = exportStem(title.toLowerCase()) + "-brief.md";
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1500);
 }

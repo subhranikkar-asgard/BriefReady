@@ -1,6 +1,6 @@
 # Release verification archive
 
-[Current stabilization evidence](STABILIZATION.md) supersedes the operational instructions and test totals below. These historical results and screenshots belong to their stated revisions. See [current setup](README.md) for today's limits, local storage and exports.
+For current checks see the [post-upgrade review](POST_REVIEW.md). The [original stabilization report](STABILIZATION.md) and historical results and screenshots below belong to their stated revisions. See [current setup](README.md) for today's limits, local storage and exports.
 
 ## Production release verification · 31 December 2026
 

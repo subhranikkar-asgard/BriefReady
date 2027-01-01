@@ -1,6 +1,6 @@
 # BriefReady · Feature tracker
 
-The [Fight Club checklist](Fight_Club_BriefReady_Checklist.md) covers the latest local changes. See [verification results](FIGHT_VERIFICATION.md) for the test environment and limitations.
+See the [post-upgrade bug review](POST_REVIEW.md) for the latest BR and UX checks. The [Fight Club checklist](Fight_Club_BriefReady_Checklist.md) and its [verification results](FIGHT_VERIFICATION.md) describe the preceding release at `f09141e`.
 
 See [earlier stabilization results](STABILIZATION.md) for BR-01 through BR-08, UX-01 through UX-21 and DOC-01. The old embedded preview failed production CSP. Prior export results below apply only to the earlier build. The current UI is crimson light only.
 

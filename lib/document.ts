@@ -12,7 +12,7 @@ export function buildDocument(state: State, name: string, internal = false) {
     .map((i) => rows.find((r) => r.id === i.id)!)
     .filter(Boolean);
   const approved = rows.filter(
-    (r) => r.item.status === "approved" && r.m.level !== "Won't Have",
+    (r) => r.item.status === "approved" && !r.deferred,
   );
   const list = (arr: string[]) => arr.map((x) => "• " + x).join("\n");
   const category = (type: string) =>
@@ -43,9 +43,7 @@ export function buildDocument(state: State, name: string, internal = false) {
         r[field];
       // Only deduplicate identical defaults. Preserve explicitly authored tests separately.
       const key =
-        r.m[field] !== undefined ||
-        (field === "criterion" && r.m.agreed) ||
-        internal
+        r.m[field] !== undefined || (field === "criterion" && r.m.agreed)
           ? ref(r.id) + " · " + value
           : value;
       const ids = groups.get(key) ?? [];
@@ -56,7 +54,7 @@ export function buildDocument(state: State, name: string, internal = false) {
       [...groups].map(([text, ids]) =>
         text.startsWith(ids[0] + " · ")
           ? text
-          : (ids.length === work.length && ids.length > 1
+          : (!internal && ids.length === work.length && ids.length > 1
               ? "All deliverables"
               : ids.join(", ")) +
             " · " +
@@ -110,8 +108,11 @@ export function buildDocument(state: State, name: string, internal = false) {
             (id) =>
               ref(r.id) +
               " requires " +
-              (approved.find((x) => x.id === id)?.item.statement ??
-                "an input pending confirmation"),
+              (rows.find((x) => x.id === id)?.deferred
+                ? "a deferred prerequisite (review before sign-off)"
+                : (approved.find(
+                    (x) => x.id === id && x.item.kind !== "exclusion",
+                  )?.item.statement ?? "an input pending confirmation")),
           ),
         ),
       ]
@@ -209,21 +210,21 @@ export function buildDocument(state: State, name: string, internal = false) {
     return {
       id,
       heading: local(heading, lang),
-      body: d[id] ?? (body || "None recorded."),
+      body: d[id] ?? body,
       hidden:
+        !(d[id] ?? body).trim() ||
         d[id + ".hide"] === "yes" ||
         (d[id + ".hide"] !== "no" &&
           d[id] === undefined &&
-          (!body ||
-            ([
-              "Project scope",
-              "Functional requirements",
-              "Non-functional requirements",
-              "Technical requirements",
-            ].includes(heading) &&
-              !internal &&
-              d[key + "Project deliverables.hide"] !== "yes" &&
-              d[key + "Project deliverables"] === undefined))),
+          [
+            "Project scope",
+            "Functional requirements",
+            "Non-functional requirements",
+            "Technical requirements",
+          ].includes(heading) &&
+          !internal &&
+          d[key + "Project deliverables.hide"] !== "yes" &&
+          d[key + "Project deliverables"] === undefined),
       generated: body,
     };
   });
