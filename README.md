@@ -9,6 +9,10 @@
 3. **Brief** gives a compact copy, email and Markdown. **Edit & export** creates a detailed client or private internal document. Download PDF directly, open **Preview document** to read it or choose **More export options** for Print and Markdown. Check edited sections before sharing.
 4. Prepare an optional agreement below the brief. A draft requires acknowledgement. Exchange the latest signed file privately between separate browser profiles. Both parties must sign a proposal or price adjustment. The browser key does not verify personal identity. Payments happen outside BriefReady.
 
+## Freelancer checklist
+
+Approve requested work, then choose **Brief → Open task workspace**. Lock the reviewed scope or start a task to begin tracking. Each deliverable can have its own deadline, priority, prerequisites, subtasks, proof and payment milestone. See the [task workflow](STUDIO.md#task-workspace) for client approvals, privacy and recovery.
+
 ## 60-second contradiction demo
 
 1. **0–15 seconds** Open Request → More examples → Bakery payment conflict. This creates a separate project. Choose local rules for repeatable results or Gemini for live extraction. Select Analyse request.

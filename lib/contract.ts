@@ -102,7 +102,9 @@ const annotation = z.strictObject({
   partial: z.string().max(4000).optional(),
 });
 export type Annotation = z.infer<typeof annotation>;
+import { executionSchema } from "./executionSchema";
 export const extras = z.strictObject({
+  execution: executionSchema.optional(),
   language: language.optional(),
   references: z.array(sourceRef).max(10000).optional(),
   mode: z.enum(["Gemini", "Rules", "Manual"]).optional(),

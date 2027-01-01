@@ -12,7 +12,7 @@
 }
 .ag-prompt.card {
   padding: 16px 22px;
-  margin: 0 0 20px;
+  margin: 20px 0;
   border-radius: 24px;
   background: linear-gradient(110deg, #fffbf8d9, #ffe6e9ae);
 }

@@ -58,7 +58,7 @@ function download(a: Agreement) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 5000);
 }
-async function attach(f: File): Promise<Attachment> {
+export async function attach(f: File): Promise<Attachment> {
   if (
     !/\.(pdf|txt|jpe?g|png|webp)$/i.test(f.name) ||
     ![

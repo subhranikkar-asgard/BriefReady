@@ -5,14 +5,14 @@ import {
   ArrowUpRight,
   Download,
   FileText,
-  ListChecks,
   Mail,
   Pencil,
   Check,
   MessageCircleQuestion,
   MessagesSquare,
 } from "lucide-react";
-import { State } from "../lib/contract";
+import { TaskChecklist } from "./TaskChecklist";
+import { State, type Extras } from "../lib/contract";
 import { deriveBrief } from "../lib/review";
 import { handoff, exportStem } from "../lib/handoff";
 import { assess } from "../lib/analysis";
@@ -63,20 +63,31 @@ function download(title: string, content: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1500);
 }
 type Props = {
+  storage: string;
+  live: boolean;
+  update: (patch: Extras) => void;
   state: State;
   back: (id?: string) => void;
   name: string;
   rename: (title: string) => void;
 };
-export default function Draft({ state, back, name, rename }: Props) {
+export default function Draft({
+  state,
+  back,
+  name,
+  rename,
+  live,
+  storage,
+  update,
+}: Props) {
   const result = deriveBrief(state);
   const {
     brief,
-    taskText,
+
     questionText,
     pending,
     questionItems,
-    tasks,
+
     sections,
     questions,
     answers,
@@ -123,31 +134,14 @@ export default function Draft({ state, back, name, rename }: Props) {
             selectAnswer={selectAnswer}
             back={back}
           />
-          <section className="card task-card">
-            <div className="eyebrow">
-              <ListChecks /> For you
-            </div>
-            <h2>Freelancer checklist</h2>
-            <small>
-              Copy this list to your task tracker. Checkboxes here are text
-              only.
-            </small>
-            <div className="output task-lines">
-              {tasks.length
-                ? tasks.map((t, n) => (
-                    <Fragment key={n}>
-                      {n > 0 && "\n"}
-                      <span>
-                        <b>☐</b> {t}
-                      </span>
-                    </Fragment>
-                  ))
-                : "Approve requested work to create tasks. Client commitments and exclusions stay in the brief."}
-            </div>
-            <div className="buttons">
-              <Copy value={taskText} name="tasks" />
-            </div>
-          </section>
+          <TaskChecklist
+            storage={storage}
+            state={state}
+            title={title}
+            update={update}
+            live={live}
+            back={back}
+          />
           <section className="card review-status">
             <Progress state={state} />
             {outstanding > 0 && (

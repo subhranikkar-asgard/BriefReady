@@ -48,6 +48,21 @@ export function sessionReducer(
       ? { state: restored, undo: undo.slice(0, -1), redo: [...redo, reverse] }
       : { state: restored, undo: [...undo, reverse], redo: redo.slice(0, -1) };
   }
+  if (action.type === "annotate" && action.patch.execution) {
+    const execution = action.patch.execution;
+    // A signed handoff cannot be rolled back by undoing a text field.
+    const external = Object.entries(execution.jobs).some(([id, job]) => {
+      const prior = state.execution?.jobs[id];
+      return (
+        job.packet &&
+        (job.signature !== prior?.signature ||
+          (prior?.stage === "Submitted" && job.stage !== "Submitted") ||
+          (prior?.stage !== "Payment confirmed" &&
+            job.stage === "Payment confirmed"))
+      );
+    });
+    if (external) return { state: { ...state, ...action.patch }, undo: [] };
+  }
   if (action.type === "annotate")
     return {
       state: { ...state, ...action.patch },

@@ -8,6 +8,7 @@ import "./workspace.css";
 import "./brief.css";
 import "./agreement.css";
 import "./studio.css";
+import "./tasks.css";
 import "./fight.css";
 export const metadata = {
   title: "BriefReady — Client brief workspace",

@@ -754,6 +754,9 @@ export default function Workspace({ live }: { live: boolean }) {
         />
       ) : (
         <Draft
+          storage={db.conflict ? "Changed in another tab." : db.error}
+          live={live}
+          update={(patch) => dispatch({ type: "annotate", patch })}
           state={state}
           name={name}
           rename={rename}

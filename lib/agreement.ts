@@ -14,7 +14,7 @@ const header = z.strictObject({
   currency: z.enum(["INR", "USD", "EUR", "GBP", "CAD", "AUD", "AED"]),
 });
 export type Header = z.infer<typeof header>;
-const file = z.strictObject({
+export const attachmentSchema = z.strictObject({
   name: z
     .string()
     .max(180)
@@ -28,7 +28,7 @@ const file = z.strictObject({
       /^data:(image\/(png|jpeg|webp)|application\/pdf|text\/plain);base64,[A-Za-z0-9+/]+=*$/,
     ),
 });
-export type Attachment = z.infer<typeof file>;
+export type Attachment = z.infer<typeof attachmentSchema>;
 const description = z.string().trim().min(1).max(16000);
 const proposal = z.strictObject({
   action: z.literal("Propose"),
@@ -38,7 +38,7 @@ const proposal = z.strictObject({
   amount: z.number().int().min(-99999999999).max(99999999999),
   delivery: name,
   terms: description,
-  files: z.array(file).max(5),
+  files: z.array(attachmentSchema).max(5),
 });
 const decision = z.discriminatedUnion("action", [
   proposal,
